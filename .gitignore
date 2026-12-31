@@ -1,0 +1,16 @@
+# The original game and anything made from it must never be published.
+*.zip
+*.hdi
+*.DAT
+/previews/
+
+# Build output, downloaded tools and the reference source
+/port/build/
+/port/dist/
+/tools/ppsspp/
+/tools/atracdenc/
+__pycache__/
+
+# The logo, cover art and music belong to Team Shanghai Alice.
+/port/art/
+/tools/ReC98/

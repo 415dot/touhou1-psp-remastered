@@ -1,0 +1,125 @@
+<div align="center">
+
+<img src="docs/icon.png" alt="Yin-yang orb" width="128">
+
+# Touhou 1 PSP Remastered
+
+An unofficial fan port of **Touhou 1: The Highly Responsive to Prayers** (PC-98, 1997) that runs natively on the **PSP**, by **415.**
+
+![Platform](https://img.shields.io/badge/platform-PSP%20%7C%20PPSSPP-b01c28)
+![Engine](https://img.shields.io/badge/engine-C%2B%2B17%20%2F%20libgu-00599C)
+![Status](https://img.shields.io/badge/status-in%20development-orange)
+![Game files](https://img.shields.io/badge/game%20files-not%20included-green)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+</div>
+
+> [!WARNING]
+> **This port is not finished, and there is no download yet.** Stages 1 to 5 can be played. The routes to Jigoku and Makai
+> and the endings are being worked on.
+
+> [!IMPORTANT]
+> **You need your own copy of the game.** The converter reads its PC-98 disk image (`.hdi`) and makes the data file for
+> the PSP. It was made for and tested with xJeePx's English version. Other versions may not work.
+>
+> This project is not made or endorsed by Team Shanghai Alice.
+
+Looking for the second game? See [Touhou 2 PSP Remastered](https://github.com/Aischii/touhou2-psp-remastered), which is finished.
+
+---
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/title.png" width="48%" alt="Title screen">
+  <img src="docs/screenshots/stage2.png" width="48%" alt="Stage 2, flipping cards with the orb">
+</p>
+<p align="center">
+  <img src="docs/screenshots/stage4_time_up.png" width="48%" alt="Stage 4, pellets fall when the time is up">
+  <img src="docs/screenshots/stage5_singyoku.png" width="48%" alt="Stage 5, SinGyoku">
+</p>
+<p align="center">
+  <img src="docs/screenshots/bomb.png" width="48%" alt="A bomb">
+  <img src="docs/screenshots/stage_clear.png" width="48%" alt="Stage Clear">
+</p>
+<p align="center">
+  <img src="docs/screenshots/game_over.png" width="48%" alt="The Continue screen">
+  <img src="docs/screenshots/settings.png" width="48%" alt="Settings">
+</p>
+
+---
+
+## Progress
+
+| Part | State |
+| --- | --- |
+| Stages 1 to 5, SinGyoku | Playable |
+| Menus, high scores, settings, Resume | Done |
+| Jigoku: Mima, Kikuri, Konngara | In progress |
+| Makai: YuugenMagan, Elis, Sariel | Planned |
+| Endings | Planned |
+| Setup program for Windows, first release | Planned |
+
+## Features
+
+- **60 fps** at the original's speed, and no emulator: the rules were rewritten in C++ for the PSP
+- **Full width:** the game fills the PSP's 480x272 screen without black borders at the sides, with a slim bar on top
+- **A bit easier than the original:** smaller hit areas for pellets, and a bomb right after a hit saves the life. The orb is as deadly as ever
+- **New effects around the original art:** glowing pellets, a health line for bosses, cards that turn smoothly
+- **The original's music** in stereo, made from the notes of your own copy
+- **Resume:** the game saves when a stage begins
+- **Saved** high scores and settings
+
+Patterns and scoring stay as they were.
+
+## Controls
+
+| Button | In the game | In menus |
+| --- | --- | --- |
+| D-pad or stick | Move | Choose |
+| Circle | Shoot | Confirm |
+| Cross | Swing, or slide with a direction | Back |
+| Triangle | Bomb | |
+| START | Pause | |
+
+## What was tested
+
+| Device | Status |
+| --- | --- |
+| PSP-2000 | Stages 1 to 5 were run on the real console by 415. |
+| PSP-1000 | **Not tested yet.** It has half the memory |
+| PPSSPP | Passes automatic play tests of Stages 1 to 5 |
+
+**Found a problem, or does it run slowly on your PSP?** Please
+[open an issue](https://github.com/Aischii/touhou1-psp-remastered/issues/new). Say which PSP model and firmware you have, and
+the stage where it happens. Reports from a PSP-1000 are very welcome.
+
+The port has not been compared side by side with the original, so small differences are possible.
+
+## Try it now
+
+Until the first release you have to build it yourself:
+
+1. Make the data file from your own copy of the game, as [tools/converter/README.md](tools/converter/README.md) describes.
+2. Build the program after [port/README.md](port/README.md).
+3. Copy the folder `port/dist/TH01PSP` to `PSP/GAME/` on the memory stick. The PSP needs custom firmware.
+
+**Please don't share the `TH01.DAT` it makes.** It contains the original game's art and music.
+
+[docs/](docs/README.md) has the decisions and research behind the port.
+
+---
+
+## License & Credits
+
+- **Original game, characters, art and music:** ZUN (Team Shanghai Alice) and Amusement Makers
+- **PSP port:** 415.
+- **English text:** xJeePx, read from your own copy
+- **Game logic:** written after studying [ReC98](https://github.com/nmlgc/ReC98)
+- **Logo and cover art files:** uploaded to [SteamGridDB](https://www.steamgriddb.com/game/35777) by Julia
+- **Lettering:** [Shippori Mincho](https://github.com/fontdasu/ShipporiMincho) and [Inter](https://github.com/rsms/inter), both SIL Open Font License 1.1
+
+The port's code was written with the help of AI.
+
+The project's own code is under the [MIT License](LICENSE). The license does not cover anything that comes from ReC98, nor Team Shanghai
+Alice's logo and art, which appear in the screenshots.

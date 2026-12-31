@@ -1,0 +1,300 @@
+#include "title.hpp"
+
+#include <cstdio>
+
+#include <pspctrl.h>
+
+#include "hud.hpp"
+#include "layout.hpp"
+#include "paint.hpp"
+
+using paint::Align;
+using paint::Button;
+
+namespace {
+
+enum MainItem { START, RESUME, SCORES, OPTIONS, QUIT, MAIN_ITEMS };
+constexpr int SETTINGS = 6;
+
+constexpr int CENTER = (layout::SCREEN_W / 2);
+constexpr uint32_t VERMILION = 0xFF7080FF; // like the brush stroke
+constexpr uint32_t LOCKED = 0xFF584858;
+constexpr uint32_t SHADE = 0xEC140410;
+
+int wrapped(int value, int count) {
+	return ((value + count) % count);
+}
+
+template <int COUNT> void hints(const paint::Hint (&list)[COUNT]) {
+	paint::hints(10, 256, list, COUNT);
+}
+
+}
+
+void Title::open() {
+	page = Page::MAIN;
+	selection = (saved.settings.resumable ? RESUME : START);
+}
+
+void Title::open_scores(Rank of, int place) {
+	page = Page::SCORES;
+	rank = int(of);
+	new_place = place;
+}
+
+Title::Action Title::change_setting(int by) {
+	save::Settings &s = saved.settings;
+	const auto volume = [&](uint8_t &value) {
+		const int next = (value + by);
+		if ((next < 0) || (next > save::VOLUME_MAX)) {
+			return Action::NONE;
+		}
+		value = next;
+		return Action::CHANGED;
+	};
+	switch (selection) {
+	case 0: return volume(s.music_volume);
+	case 1: return volume(s.sound_volume);
+	case 2: s.effects = save::EffectLevel(wrapped((int(s.effects) + by), 3)); break;
+	case 3: s.shake ^= 1; break;
+	case 4: s.speed_shown ^= 1; break;
+	default: return Action::NONE;
+	}
+	return Action::CHANGED;
+}
+
+Title::Action Title::update(uint32_t pressed) {
+	frame++;
+	const bool confirmed = (pressed & (PSP_CTRL_CIRCLE | PSP_CTRL_START));
+	const bool back = (pressed & PSP_CTRL_CROSS);
+	const int vertical = (
+		((pressed & PSP_CTRL_DOWN) != 0) - ((pressed & PSP_CTRL_UP) != 0)
+	);
+	const int horizontal = (
+		((pressed & PSP_CTRL_RIGHT) != 0) - ((pressed & PSP_CTRL_LEFT) != 0)
+	);
+	const auto choose = [&](int count) {
+		selection = wrapped((selection + vertical), count);
+		return (vertical ? Action::MOVED : Action::NONE);
+	};
+
+	switch (page) {
+	case Page::MAIN: {
+		if (confirmed) {
+			switch (selection) {
+			case START:
+				page = Page::RANK;
+				selection = saved.settings.rank;
+				break;
+			case RESUME:
+				return Action::RESUMED;
+			case SCORES:
+				open_scores(Rank(saved.settings.rank), -1);
+				break;
+			case OPTIONS:
+				page = Page::SETTINGS;
+				selection = 0;
+				break;
+			default:
+				return Action::QUIT;
+			}
+			return Action::MOVED;
+		}
+		const Action action = choose(MAIN_ITEMS);
+		if ((selection == RESUME) && !saved.settings.resumable) {
+			selection += (vertical ? vertical : -1);
+		}
+		return action;
+	}
+	case Page::RANK:
+		if (confirmed) {
+			saved.settings.rank = selection;
+			return Action::STARTED;
+		}
+		if (back) {
+			page = Page::MAIN;
+			selection = START;
+			return Action::MOVED;
+		}
+		return choose(save::RANKS);
+	case Page::SCORES:
+		if (confirmed || back) {
+			page = Page::MAIN;
+			selection = SCORES;
+			return Action::MOVED;
+		}
+		if (horizontal) {
+			rank = wrapped((rank + horizontal), save::RANKS);
+			new_place = -1;
+			return Action::MOVED;
+		}
+		return Action::NONE;
+	case Page::SETTINGS:
+		if (back || (confirmed && (selection == (SETTINGS - 1)))) {
+			page = Page::MAIN;
+			selection = OPTIONS;
+			return Action::MOVED;
+		}
+		if (horizontal || (confirmed && (selection >= 2))) {
+			return change_setting(horizontal ? horizontal : 1);
+		}
+		return choose(SETTINGS);
+	}
+	return Action::NONE;
+}
+
+void Title::draw_main() const {
+	static constexpr const char *ITEMS[MAIN_ITEMS] = {
+		"Start", "Resume", "High scores", "Settings", "Quit"
+	};
+	static constexpr paint::Hint CHOOSE[] = { { Button::CIRCLE, "Choose" } };
+	static constexpr paint::Hint PLAY[] = {
+		{ Button::CIRCLE, "Play" }, { Button::CROSS, "Back" }
+	};
+	const bool ranks = (page == Page::RANK);
+	const int count = (ranks ? save::RANKS : int(MAIN_ITEMS));
+	const int top = (ranks ? 158 : 148);
+	const int step = (ranks ? 23 : 21);
+	for (int i = 0; i < count; i++) {
+		const int y = (top + (i * step));
+		const bool chosen = (i == selection);
+		if (!ranks && (i == RESUME) && !saved.settings.resumable) {
+			paint::outlined(FONT_MEDIUM, CENTER, y, LOCKED, ITEMS[i], Align::CENTER);
+			continue;
+		}
+		paint::outlined(
+			FONT_MEDIUM, CENTER, y,
+			(chosen ? paint::WHITE : (ranks ? hud::rank_color(Rank(i)) : VERMILION)),
+			(ranks ? hud::rank_name(Rank(i)) : ITEMS[i]), Align::CENTER
+		);
+		if (!chosen) {
+			continue;
+		}
+		// Two of the orbs show the chosen line.
+		const int half = ((paint::width(FONT_MEDIUM, (ranks ? hud::rank_name(Rank(i)) : ITEMS[i])) / 2) + 14);
+		paint::icon(paint::Icon::LIFE, (CENTER - half - 8), (y - 2));
+		paint::icon(paint::Icon::LIFE, (CENTER + half - 8), (y - 2));
+	}
+	if (!ranks && (selection == RESUME)) {
+		const Progress &p = saved.resume;
+		char line[48];
+		std::snprintf(
+			line, sizeof(line), "Stage %d, %s", int(p.stage + 1), hud::rank_name(p.rank)
+		);
+		paint::outlined(
+			FONT_SMALL, (layout::SCREEN_W - 24), 256, hud::rank_color(p.rank), line,
+			Align::RIGHT
+		);
+	}
+	if (ranks) {
+		hints(PLAY);
+	} else {
+		hints(CHOOSE);
+	}
+}
+
+void Title::draw_scores() const {
+	constexpr int TOP = 86;
+	constexpr int ROW = 31;
+	paint::outlined(FONT_LARGE, 24, 28, paint::YELLOW, "High scores");
+	char line[32];
+	std::snprintf(line, sizeof(line), "<  %s  >", hud::rank_name(Rank(rank)));
+	paint::outlined(
+		FONT_MEDIUM, (layout::SCREEN_W - 24), 36, hud::rank_color(Rank(rank)), line,
+		Align::RIGHT
+	);
+	for (int i = 0; i < save::SCORES; i++) {
+		const save::Score &s = saved.scores[rank][i];
+		const int y = (TOP + (i * ROW));
+		const bool fresh = (i == new_place);
+		paint::number(FONT_MEDIUM, 38, y, paint::YELLOW, (i + 1));
+		if (!s.score) {
+			paint::outlined(FONT_MEDIUM, 176, y, paint::FADED, "-", Align::RIGHT);
+			continue;
+		}
+		paint::number(
+			FONT_MEDIUM, 176, y, (fresh ? paint::YELLOW : paint::WHITE),
+			s.score
+		);
+		std::snprintf(
+			line, sizeof(line), (s.cleared ? "Cleared Stage %d" : "Fell in Stage %d"),
+			(s.stage + 1)
+		);
+		paint::outlined(
+			FONT_SMALL, 214, (y + 3), (s.cleared ? 0xFF90E8A0 : paint::DIM), line
+		);
+		if (s.year) {
+			std::snprintf(line, sizeof(line), "%04d-%02d-%02d", s.year, s.month, s.day);
+			paint::outlined(
+				FONT_SMALL, (layout::SCREEN_W - 24), (y + 3), paint::DIM, line,
+				Align::RIGHT
+			);
+		}
+	}
+	static constexpr paint::Hint HINTS[] = {
+		{ Button::DPAD, "Difficulty" }, { Button::CROSS, "Back" }
+	};
+	hints(HINTS);
+}
+
+void Title::draw_settings() const {
+	static constexpr const char *LABELS[SETTINGS] = {
+		"Music volume", "Sound volume", "Effects", "Screen shake",
+		"Speed numbers", "Back"
+	};
+	static constexpr const char *EFFECTS[3] = { "Automatic", "Full", "Reduced" };
+	const save::Settings &s = saved.settings;
+	paint::outlined(FONT_LARGE, 24, 28, paint::YELLOW, "Settings");
+	for (int i = 0; i < SETTINGS; i++) {
+		const int y = (78 + (i * 28));
+		const uint32_t color = ((i == selection) ? paint::WHITE : paint::FADED);
+		paint::outlined(FONT_MEDIUM, 40, y, color, LABELS[i]);
+		char volume[8];
+		const char *value = volume;
+		switch (i) {
+		case 0:
+		case 1:
+			std::snprintf(
+				volume, sizeof(volume), "%d%%",
+				(((i ? s.sound_volume : s.music_volume) * 100) / save::VOLUME_MAX)
+			);
+			break;
+		case 2: value = EFFECTS[int(s.effects)]; break;
+		case 3: value = (s.shake ? "On" : "Off"); break;
+		case 4: value = (s.speed_shown ? "On" : "Off"); break;
+		default: continue;
+		}
+		paint::outlined(FONT_MEDIUM, 220, y, color, value);
+	}
+	static constexpr paint::Hint HINTS[] = {
+		{ Button::DPAD, "Change" }, { Button::CROSS, "Back" }
+	};
+	hints(HINTS);
+}
+
+void Title::draw(const data_file::Picture &picture) {
+	// The brush stroke starts right at the top of the screen.
+	paint::picture(picture, 0, -14, layout::SCALE);
+	// Sparkles drift over it.
+	for (int i = 0; i < 14; i++) {
+		const unsigned int n = (frame + (i * 137));
+		const int age = (n % 240);
+		const int round = ((n / 240) + (i * 31));
+		const int x = ((round * 97) % layout::SCREEN_W);
+		const int y = (((round * 53) % 230) + ((age * 40) / 240));
+		const int light = ((age < 120) ? age : (240 - age));
+		paint::effect(
+			EFFECT_STAR, x, y, (10 + (i % 3) * 5),
+			rgba(((i % 3) ? 0xFF9080 : 0xD0A0FF), (light * 2)), true
+		);
+	}
+	if (page == Page::SCORES) {
+		paint::rect(0, 0, layout::SCREEN_W, layout::SCREEN_H, SHADE);
+		draw_scores();
+	} else if (page == Page::SETTINGS) {
+		paint::rect(0, 0, layout::SCREEN_W, layout::SCREEN_H, SHADE);
+		draw_settings();
+	} else {
+		draw_main();
+	}
+}
