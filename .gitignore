@@ -7,6 +7,9 @@
 # Build output, downloaded tools and the reference source
 /port/build/
 /port/dist/
+/tools/converter/build/
+/tools/converter/dist/
+*.spec
 /tools/ppsspp/
 /tools/atracdenc/
 __pycache__/

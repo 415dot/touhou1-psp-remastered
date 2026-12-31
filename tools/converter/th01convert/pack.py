@@ -42,6 +42,7 @@ from .images import TRANSPARENT, Picture, sheet
 MAGIC = b"TH01PACK"
 VERSION = 2
 ALIGNMENT = 64
+ENTRY_SIZE = 28
 GROUP_RESIDENT = 0
 GROUP_TITLE = 1
 GROUP_SCENE_0 = 10
@@ -133,7 +134,7 @@ def build(entries, groups=None):
         for group_id, mapping in group_list:
             items.extend((group_id, name, data) for name, data in mapping.items())
 
-    offset = aligned(16 + 28 * len(items))
+    offset = aligned(16 + ENTRY_SIZE * len(items))
     table = bytearray(struct.pack("<8sII", MAGIC, VERSION, len(items)))
     body = bytearray()
     for group_id, name, data in items:

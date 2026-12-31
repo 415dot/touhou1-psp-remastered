@@ -3,6 +3,9 @@
 Turns your own copy of Touhou 1 into `TH01.DAT`, the data file the PSP port reads. It needs Python 3 and nothing else.
 Your game file is only read, never changed.
 
+`python setup.pyw` opens it as a window. This is the setup program, which can also find the PSP, check the files on the
+memory stick and update the game. The command line does the conversion alone:
+
 ```bash
 cd tools/converter
 python3 -m th01convert "path/to/your game.hdi" ../../port/dist/TH01PSP
@@ -56,6 +59,13 @@ effect 1 first.
 Five of the six bosses after SinGyoku use it, all but YuugenMagan.
 
 Run the converter again whenever the PSP program says the file is from another version.
+
+## Setup program
+
+`Touhou1Setup.exe` is `setup.pyw` in one file, built by [build-setup.yml](../../.github/workflows/build-setup.yml).
+`install.py` finds the memory stick, repairs and updates, `window.py` and `look.py` draw the window. For a release, raise
+`VERSION` in `install.py` and keep the names `Touhou1-PSP-Remastered.zip` (with `Touhou1Setup.exe` and `EBOOT.PBP`) and
+`EBOOT.PBP`, or updating breaks.
 
 ## Tests
 

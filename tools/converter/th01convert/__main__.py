@@ -2,9 +2,10 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import ConvertError, archive, driver, ending, hdi, images, pack, sound, stages
+from . import (
+    ConvertError, archive, driver, ending, hdi, images, install, pack, sound, stages,
+)
 
-DATA_FILE = "TH01.DAT"
 SCENES = (0, 1, 2, 3, 4, 5, 6)  # Shrine, all Makai and Jigoku scenes
 
 # Names of the entries, and the files on the disk.
@@ -148,13 +149,29 @@ def write_previews(disk, files, folder):
     return count
 
 
-def convert(source, output, previews=None):
+def print_progress():
+    """Prints every new line of text once."""
+    last = None
+
+    def report(_done, text):
+        nonlocal last
+        if text != last:
+            last = text
+            print(f"{text}.", flush=True)
+
+    return report
+
+
+def convert(source, output, previews=None, report=None):
+    """Tells [report] how far it is, from 0 to 1, and what it is doing."""
+    report = report or print_progress()
+    report(0, "Reading the disk image")
     disk = {
         name.upper().rsplit("/", 1)[-1]: data
         for name, data in hdi.FatVolume(hdi.load_image(source)).files().items()
     }
     files = archive.find_and_unpack(disk)
-    print(f"Read {len(files)} game files.")
+    report(0.02, f"Converting the pictures and text of {len(files)} game files")
     resident = {}
     scene_groups = {number: {} for number in SCENES}
     try:
@@ -203,8 +220,10 @@ def convert(source, output, previews=None):
         music_driver = disk[driver.DRIVER]
     except KeyError as missing:
         raise ConvertError(f"The game file {missing} is missing.") from None
-    print("Converting the music. This can take a few minutes.")
-    songs, effects = sound.convert(music_driver, disk)
+    text = "Converting the music. This can take a few minutes"
+    songs, effects = sound.convert(
+        music_driver, disk, lambda done: report(0.1 + done * 0.75, text)
+    )
     resident.update((f"effect{i}", effect) for i, effect in zip(sound.EFFECTS_USED, effects))
     title_group = {"song.title": songs.pop("title")}
     for name, clip in songs.items():
@@ -223,18 +242,23 @@ def convert(source, output, previews=None):
             (pack.GROUP_ENDING_MAKAI, ending_makai),
         ]
     )
-    output.mkdir(parents=True, exist_ok=True)
-    target = output / DATA_FILE
-    target.write_bytes(pack.build(resident, groups))
-    print(f"Wrote {target} ({target.stat().st_size:,} bytes).")
+    data = pack.build(resident, groups)
+    target = output / install.DATA_FILE
+    text = f"Writing {target} ({len(data):,} bytes)"
+    install.write_file(target, data, lambda done: report(0.85 + done * 0.14, text))
     if previews:
         print(f"Wrote {write_previews(disk, files, previews)} preview pictures to {previews}.")
 
 
 def main():
+    if len(sys.argv) == 1:
+        from . import window
+        window.open_window(convert)
+        return 0
     parser = argparse.ArgumentParser(
         prog="python -m th01convert",
-        description="Converts your own copy of Touhou 1 for the PSP port.",
+        description="Converts your own copy of Touhou 1 for the PSP port. "
+        "Without anything behind it, a window opens.",
     )
     parser.add_argument("game", type=Path, help="your .hdi file, or the .zip it came in")
     parser.add_argument("folder", type=Path, help="the TH01PSP folder for the PSP")

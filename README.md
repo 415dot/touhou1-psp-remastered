@@ -39,6 +39,22 @@ Looking for the second game? See [Touhou 2 PSP Remastered](https://github.com/Ai
   <img src="docs/screenshots/stage5_singyoku.png" width="48%" alt="Stage 5, SinGyoku">
 </p>
 <p align="center">
+  <img src="docs/screenshots/stage10_mima.png" width="48%" alt="Jigoku, Stage 10, Mima">
+  <img src="docs/screenshots/stage10_yuugenmagan.png" width="48%" alt="Makai, Stage 10, YuugenMagan">
+</p>
+<p align="center">
+  <img src="docs/screenshots/stage15_kikuri.png" width="48%" alt="Jigoku, Stage 15, Kikuri">
+  <img src="docs/screenshots/stage15_elis.png" width="48%" alt="Makai, Stage 15, Elis">
+</p>
+<p align="center">
+  <img src="docs/screenshots/stage20_konngara.png" width="48%" alt="Jigoku, Stage 20, Konngara">
+  <img src="docs/screenshots/stage20_sariel.png" width="48%" alt="Makai, Stage 20, Sariel">
+</p>
+<p align="center">
+  <img src="docs/screenshots/stage11.png" width="48%" alt="Jigoku, Stage 11">
+  <img src="docs/screenshots/staff.png" width="48%" alt="The staff roll after an ending">
+</p>
+<p align="center">
   <img src="docs/screenshots/bomb.png" width="48%" alt="A bomb">
   <img src="docs/screenshots/stage_clear.png" width="48%" alt="Stage Clear">
 </p>
@@ -58,7 +74,8 @@ Looking for the second game? See [Touhou 2 PSP Remastered](https://github.com/Ai
 | Jigoku, Stages 6 to 20: Mima, Kikuri, Konngara | Playable |
 | Makai, Stages 6 to 20: YuugenMagan, Elis, Sariel | Playable |
 | Endings, two for each route | Playable |
-| Setup program for Windows, first release | Planned |
+| Setup program for Windows | Done, comes with the first release |
+| First release | Planned |
 
 ## Features
 
@@ -100,9 +117,16 @@ The rules were checked against ReC98, but the port has not been played side by s
 
 Until the first release you have to build it yourself:
 
-1. Make the data file from your own copy of the game, as [tools/converter/README.md](tools/converter/README.md) describes.
+1. Make the data file from your own copy of the game. Start the setup program with `python tools/converter/setup.pyw`, or
+   use the command line as [tools/converter/README.md](tools/converter/README.md) describes.
 2. Build the program after [port/README.md](port/README.md).
 3. Copy the folder `port/dist/TH01PSP` to `PSP/GAME/` on the memory stick. The PSP needs custom firmware.
+
+<p align="center">
+  <img src="docs/screenshots/setup.png" width="75%" alt="The setup program">
+</p>
+
+The first release will bring this setup program ready to start, together with the game's `EBOOT.PBP`.
 
 **Please don't share the `TH01.DAT` it makes.** It contains the original game's art and music.
 
@@ -118,6 +142,7 @@ Until the first release you have to build it yourself:
 - **Game logic:** written after studying [ReC98](https://github.com/nmlgc/ReC98)
 - **Logo and cover art files:** uploaded to [SteamGridDB](https://www.steamgriddb.com/game/35777) by Julia
 - **Lettering:** [Shippori Mincho](https://github.com/fontdasu/ShipporiMincho) and [Inter](https://github.com/rsms/inter), both SIL Open Font License 1.1
+- **Lettering of the setup program:** [DotGothic16](https://github.com/fontworks-fonts/DotGothic16), SIL Open Font License 1.1
 
 The port's code was written with the help of AI.
 

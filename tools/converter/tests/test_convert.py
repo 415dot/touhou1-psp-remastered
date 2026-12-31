@@ -1,15 +1,21 @@
 """Uses made-up data only, so no game files are needed to run it."""
 
+import hashlib
+import io
 import math
 import struct
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
-from th01convert import ConvertError, adpcm, archive, chip, hdi, images, pack, sound, stages, x86
+from th01convert import (
+    ConvertError, adpcm, archive, chip, hdi, images, install, pack, sound, stages, x86,
+)
 
 
 def archive_with(name, packed, unpacked_size, kind):
@@ -232,6 +238,124 @@ class StageTest(unittest.TestCase):
         for data in (b"", b"STAGE", scene_file()[:-1], b"x" + scene_file()[1:]):
             with self.assertRaises(ConvertError):
                 stages.read_scene(data)
+
+
+class InstallTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.stick = Path(temporary.name)
+        (self.stick / "PSP" / "GAME").mkdir(parents=True)
+        self.folder = self.stick / "PSP" / "GAME" / "TH01PSP"
+
+    def test_finds_the_memory_stick(self):
+        other = self.stick / "PSP"
+        self.assertEqual(install.find_psp([other, self.stick]), self.stick)
+        self.assertIsNone(install.find_psp([other]))
+
+    def test_every_choice_on_the_stick_leads_to_one_folder(self):
+        for chosen in (
+            self.stick, self.stick / "PSP", self.stick / "PSP" / "GAME", self.folder,
+        ):
+            self.assertEqual(install.target_folder(chosen), self.folder)
+
+    def test_check_explains_and_repairs(self):
+        program = self.stick / "download.pbp"
+        program.write_bytes(b"\0PBP and the rest")
+        results = install.check_and_fix(self.folder, program)
+        self.assertEqual([good for good, _ in results], [True, False])
+        self.assertEqual((self.folder / "EBOOT.PBP").read_bytes(), program.read_bytes())
+
+        # Copied to the top of the stick instead of PSP/GAME.
+        wrong = self.stick / "TH01PSP" / "TH01.DAT"
+        install.write_file(wrong, pack.build({"title": b"abc" * 50}))
+        results = install.check_and_fix(self.folder)
+        self.assertEqual([good for good, _ in results], [True, True])
+
+    def test_finds_bad_data_files(self):
+        path = self.stick / "TH01.DAT"
+        good = pack.build({"title": b"abc" * 50})
+        old = good[:8] + bytes([pack.VERSION - 1]) + good[9:]
+        for data, word in (
+            (b"", "damaged"), (b"x" * 99, "damaged"), (good[:20], "damaged"),
+            (good[:-70], "incomplete"), (old, "another version"),
+        ):
+            path.write_bytes(data)
+            self.assertIn(word, install.data_problem(path))
+        path.write_bytes(good)
+        self.assertIsNone(install.data_problem(path))
+
+    def test_a_stopped_copy_keeps_the_old_file(self):
+        path = self.stick / "TH01.DAT"
+        path.write_bytes(b"old")
+
+        def stop(_done):
+            raise ConvertError("stop")
+
+        with self.assertRaises(ConvertError):
+            install.write_file(path, b"new", stop)
+        self.assertEqual(path.read_bytes(), b"old")
+        self.assertEqual([p.name for p in self.stick.iterdir() if p.is_file()], ["TH01.DAT"])
+
+    def test_compares_versions(self):
+        number = install.version_number
+        self.assertLess(number("v1.0"), number("v1.0.1"))
+        self.assertLess(number("v1.9"), number("v1.10"))
+
+    def test_only_accepts_complete_downloads(self):
+        good = hashlib.sha256(b"data").hexdigest()
+        for digest, accepted in ((f"sha256:{good}", True), ("sha256:0", False), (None, False)):
+            asset = {"name": "a.zip", "browser_download_url": "", "digest": digest}
+            with mock.patch.object(install, "fetch", return_value=b"data"):
+                if accepted:
+                    self.assertEqual(install.download({"assets": [asset]}, "a.zip"), b"data")
+                else:
+                    with self.assertRaises(ConvertError):
+                        install.download({"assets": [asset]}, "a.zip")
+
+    def package(self, **files):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as package:
+            for name, content in files.items():
+                package.writestr("Folder/" + name.replace("_", "."), content)
+        return data.getvalue()
+
+    def test_replaces_itself(self):
+        running = self.stick / "My setup.exe"
+        running.write_bytes(b"MZ old")
+        programs = install.read_package(
+            self.package(Touhou1Setup_exe=b"MZ new", EBOOT_PBP=b"\0PBP new")
+        )
+        install.replace_itself(running, *programs)
+        self.assertEqual(running.read_bytes(), b"MZ new")
+        self.assertEqual((self.stick / "EBOOT.PBP").read_bytes(), b"\0PBP new")
+        install.remove_old(running)
+        self.assertEqual(
+            sorted(p.name for p in self.stick.iterdir() if p.is_file()),
+            ["EBOOT.PBP", "My setup.exe"],
+        )
+
+    def test_a_failed_update_keeps_the_old_program(self):
+        running = self.stick / "setup.exe"
+        running.write_bytes(b"MZ old")
+        replace = install.os.replace
+
+        def fail(source, target):
+            if source.name.endswith(".update"):
+                raise PermissionError
+            replace(source, target)
+
+        with mock.patch.object(install.os, "replace", fail), self.assertRaises(ConvertError):
+            install.replace_itself(running, b"MZ new", b"\0PBP")
+        self.assertEqual(running.read_bytes(), b"MZ old")
+
+    def test_refuses_damaged_packages(self):
+        for data in (
+            b"no zip", self.package(EBOOT_PBP=b"\0PBP"),
+            self.package(Touhou1Setup_exe=b"<html>", EBOOT_PBP=b"\0PBP"),
+        ):
+            with self.assertRaises(ConvertError):
+                install.read_package(data)
 
 
 class CpuTest(unittest.TestCase):
