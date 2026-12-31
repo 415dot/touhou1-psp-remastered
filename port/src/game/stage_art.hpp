@@ -41,6 +41,7 @@ private:
 	void draw_elis_hazards(const World &world);
 	void draw_kikuri(const World &world);
 	void draw_kikuri_hazards(const World &world);
+	void draw_konngara_head(const World &world);
 	void draw_konngara(const World &world);
 	void draw_konngara_hazards(const World &world);
 	void draw_sariel(const World &world);

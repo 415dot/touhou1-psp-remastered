@@ -568,6 +568,38 @@ void StageArt::draw_kikuri_hazards(const World &world) {
 	}
 }
 
+// During slash frames 0..5 the pre-baked GRZ image replaces Konngara's head.
+static bool konngara_shows_head(const World &world) {
+	const int picture = world.konngara.bg_picture;
+	return (
+		world.is_boss_stage() && (world.scene_id() == 6) && (world.phase < Phase::DEFEATED) &&
+		((picture < 0) || (picture == 6))
+	);
+}
+
+// The head's pictures contain the background behind them. They have to be drawn
+// before anything that darkens or lights the background, or a square appears.
+void StageArt::draw_konngara_head(const World &world) {
+	if (!konngara_shows_head(world)) {
+		return;
+	}
+	const Konngara &k = world.konngara;
+	const int dir = int(k.face_dir);
+	draw.sprite(Sheet::SCENE_0, Konngara::HEAD_LEFT, Konngara::HEAD_TOP, dir);
+	if ((k.face_expr == Konngara::FaceExpr::CLOSED) || (k.face_expr == Konngara::FaceExpr::GLARE)) {
+		draw.sprite(
+			Sheet::SCENE_1, Konngara::FACE_LEFT, Konngara::FACE_TOP,
+			(((int(k.face_expr) - 1) * 3) + dir)
+		);
+	} else if (k.face_expr == Konngara::FaceExpr::AIM) {
+		draw.sprite(Sheet::SCENE_2, Konngara::FACE_LEFT, Konngara::FACE_TOP, dir);
+	}
+	draw.light(
+		EFFECT_GLOW, (Konngara::HEAD_LEFT + 40), (Konngara::HEAD_TOP + 64),
+		180, 180, rgba(0xC03050, (45 + int(20 * pulse(frame, 80))))
+	);
+}
+
 void StageArt::draw_konngara(const World &world) {
 	const Boss &b = world.boss;
 	const Konngara &k = world.konngara;
@@ -586,35 +618,14 @@ void StageArt::draw_konngara(const World &world) {
 			draw.veil(rgba(0x000000, (((60 - world.phase_frame) * 230) / 60)));
 		}
 	}
-	// During slash frames 0..5 the pre-baked GRZ image replaces Konngara's head.
-	const bool show_head = ((k.bg_picture < 0) || (k.bg_picture == 6));
-	if (show_head) {
-		const int dir = int(k.face_dir);
+	if (b.invincible && konngara_shows_head(world)) {
+		// A soft light, because a silhouette would show the picture's square.
+		constexpr int FLASH_FRAMES = 14;
+		const int alpha = (((FLASH_FRAMES - b.hit_frame) * 200) / FLASH_FRAMES);
 		draw.light(
 			EFFECT_GLOW, (Konngara::HEAD_LEFT + 40), (Konngara::HEAD_TOP + 64),
-			180, 180, rgba(0xC03050, (70 + int(30 * pulse(frame, 80))))
+			170, 210, rgba(WHITE, alpha)
 		);
-		draw.sprite(Sheet::SCENE_0, Konngara::HEAD_LEFT, Konngara::HEAD_TOP, dir);
-		Sheet expr_sheet = Sheet::SCENE_0;
-		int expr_cel = -1;
-		if ((k.face_expr == Konngara::FaceExpr::CLOSED) || (k.face_expr == Konngara::FaceExpr::GLARE)) {
-			expr_sheet = Sheet::SCENE_1;
-			expr_cel = (((int(k.face_expr) - 1) * 3) + dir);
-		} else if (k.face_expr == Konngara::FaceExpr::AIM) {
-			expr_sheet = Sheet::SCENE_2;
-			expr_cel = dir;
-		}
-		if (expr_cel >= 0) {
-			draw.sprite(expr_sheet, Konngara::FACE_LEFT, Konngara::FACE_TOP, expr_cel);
-		}
-		if (b.invincible) {
-			constexpr int FLASH_FRAMES = 14;
-			const uint32_t flash = rgba(WHITE, (((FLASH_FRAMES - b.hit_frame) * 230) / FLASH_FRAMES));
-			draw.silhouette(Sheet::SCENE_0, Konngara::HEAD_LEFT, Konngara::HEAD_TOP, dir, flash);
-			if (expr_cel >= 0) {
-				draw.silhouette(expr_sheet, Konngara::FACE_LEFT, Konngara::FACE_TOP, expr_cel, flash);
-			}
-		}
 	}
 	if (k.siddham_flash > 0) {
 		draw.light(
@@ -1302,6 +1313,7 @@ void StageArt::update(const World &world) {
 	draw.clear();
 	draw_cards(world);
 	draw_obstacles(world);
+	draw_konngara_head(world);
 	if (world.bomb.active) {
 		const int n = world.bomb.frame;
 		const int dark = ((n < 20) ? (n * 7) : ((Bomb::FRAMES - n) * 7));
