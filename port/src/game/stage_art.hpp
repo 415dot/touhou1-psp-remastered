@@ -6,6 +6,9 @@
 
 // Decides how a stage looks: turns the world into a list of things to draw, and
 // adds the effects that the original doesn't have. Never changes the game.
+// Name of the sprite sheet in slot [0..7] for [scene], or nullptr if unused.
+const char *scene_sheet_name(int scene, int slot);
+
 class StageArt {
 public:
 	DrawList draw;
@@ -29,7 +32,22 @@ private:
 	void add_events(const World &world);
 	void draw_cards(const World &world);
 	void draw_obstacles(const World &world);
+	void draw_particles(const World &world);
 	void draw_boss(const World &world);
+	void draw_yuugenmagan(const World &world);
+	void draw_yuugenmagan_hazards(const World &world);
+	void draw_mima(const World &world);
+	void draw_elis(const World &world);
+	void draw_elis_hazards(const World &world);
+	void draw_kikuri(const World &world);
+	void draw_kikuri_hazards(const World &world);
+	void draw_konngara(const World &world);
+	void draw_konngara_hazards(const World &world);
+	void draw_sariel(const World &world);
+	void draw_sariel_hazards(const World &world);
+	void draw_pillars(const World &world);
+	void draw_missiles(const World &world);
+	void draw_lasers(const World &world);
 	void draw_items(const World &world);
 	void draw_shots(const World &world);
 	void draw_player(const World &world);
@@ -46,6 +64,5 @@ private:
 	int pellets_moved[World::PELLETS][2] = {};
 	int stage = 0;
 	int boss_hp = 0;
-	bool boss_rising = false;
 	bool bomb_active = false;
 };

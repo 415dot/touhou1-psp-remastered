@@ -7,14 +7,26 @@ set(CMAKE_CXX_EXTENSIONS ON)
 
 file(GLOB GAME_SOURCES CONFIGURE_DEPENDS src/game/*.cpp)
 add_executable(th01_psp 
-	src/assets.cpp src/audio.cpp src/clip.cpp src/data_file.cpp src/gu_text.cpp
-	src/hud.cpp src/input.cpp src/main.cpp src/mixer.cpp src/paint.cpp src/save.cpp
-	src/stage_view.cpp src/title.cpp ${GAME_SOURCES}
+	src/assets.cpp src/audio.cpp src/clip.cpp src/data_file.cpp src/ending.cpp
+	src/gu_text.cpp src/hud.cpp src/input.cpp src/main.cpp src/mixer.cpp
+	src/paint.cpp src/save.cpp src/stage_view.cpp src/title.cpp ${GAME_SOURCES}
 )
 target_compile_options(th01_psp PRIVATE -Wall -Wextra -Wdouble-promotion -O2 -fno-exceptions -fno-rtti)
 set(SCRIPTED_INPUT 0 CACHE STRING "Test builds that play by themselves: 1 or 2")
 if(SCRIPTED_INPUT)
 	target_compile_definitions(th01_psp PRIVATE SCRIPTED_INPUT=${SCRIPTED_INPUT})
+endif()
+set(START_STAGE "" CACHE STRING "Test builds: starting stage index (0-19)")
+if(NOT "${START_STAGE}" STREQUAL "")
+	target_compile_definitions(th01_psp PRIVATE START_STAGE=${START_STAGE})
+endif()
+set(START_ROUTE "" CACHE STRING "Test builds: starting route (0=NONE, 1=MAKAI, 2=JIGOKU)")
+if(NOT "${START_ROUTE}" STREQUAL "")
+	target_compile_definitions(th01_psp PRIVATE START_ROUTE=${START_ROUTE})
+endif()
+set(ENDING_TEST 0 CACHE STRING "Test builds: jump straight to Jigoku ending (1=good, 2=bad)")
+if(ENDING_TEST)
+	target_compile_definitions(th01_psp PRIVATE ENDING_TEST=${ENDING_TEST})
 endif()
 target_link_libraries(th01_psp PRIVATE
 	pspaudio pspdebug pspgu pspge pspdisplay pspctrl psppower psprtc

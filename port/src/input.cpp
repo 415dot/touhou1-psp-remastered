@@ -28,11 +28,17 @@ uint32_t input_read() {
 		{ 2880, 0 }, { 2885, PSP_CTRL_CIRCLE }, // asks to continue
 		{ 2940, 0 }, { 2945, PSP_CTRL_DOWN }, { 2960, 0 }, { 2965, PSP_CTRL_CIRCLE },
 		{ 3140, 0 }, { 3145, PSP_CTRL_CROSS }, // from the high scores to the title
+#elif defined(START_STAGE)
+		// Start, then Normal, then advance from boss-defeated screen to High scores.
+		{ 120, 0 }, { 125, PSP_CTRL_CIRCLE }, { 180, 0 }, { 185, PSP_CTRL_CIRCLE },
+		{ 7000, 0 }, { 7005, PSP_CTRL_CIRCLE },
+		{ 8500, 0 }, { 8505, PSP_CTRL_CIRCLE },
 #else
 		// Start, then the difficulty.
 		{ 120, 0 }, { 125, PSP_CTRL_CIRCLE }, { 180, 0 }, { 185, PSP_CTRL_CIRCLE },
-		// The high scores, long after the boss.
+		// Choose route on Route Select, then continue from placeholder to High scores.
 		{ 9600, 0 }, { 9605, PSP_CTRL_CIRCLE },
+		{ 9720, 0 }, { 9725, PSP_CTRL_CIRCLE },
 #endif
 		{ 0xFFFFFFFF, 0 }, // the test build plays on its own from here
 	};

@@ -114,10 +114,13 @@ void draw_stage_name(const World &world, int alpha) {
 		FONT_LARGE, CENTER, 116, faded(paint::YELLOW, alpha), stage, Align::CENTER
 	);
 	if (world.is_boss_stage()) {
-		paint::outlined(
-			FONT_MEDIUM, CENTER, 152, faded(paint::WHITE, alpha), "SinGyoku",
-			Align::CENTER
-		);
+		const char *name = hud::boss_name(world.scene_id());
+		if (name) {
+			paint::outlined(
+				FONT_MEDIUM, CENTER, 152, faded(paint::WHITE, alpha), name,
+				Align::CENTER
+			);
+		}
 	}
 }
 
@@ -150,13 +153,15 @@ void draw_bonus(const World &world) {
 // The same thin line for every boss, directly under the bar.
 void draw_health(const World &world) {
 	constexpr int H = 3;
+	const int entrance = (world.boss.entrance_frames ? world.boss.entrance_frames : 1);
 	const bool entering = (world.phase == Phase::ENTERING);
 	const int full = (entering
-		? ((layout::SCREEN_W * world.phase_frame) / World::BOSS_ENTRANCE_FRAMES)
+		? ((layout::SCREEN_W * world.phase_frame) / entrance)
 		: layout::SCREEN_W
 	);
 	const int hp = ((world.boss.hp > 0) ? world.boss.hp : 0);
-	const int w = ((full * hp) / SinGyoku::HP);
+	const int max_hp = (world.boss.max_hp ? world.boss.max_hp : 1);
+	const int w = ((full * hp) / max_hp);
 	paint::rect(0, layout::BAR_H, layout::SCREEN_W, H, 0xB0100418);
 	paint::rect(0, layout::BAR_H, w, (H - 1), 0xFF6048FF);
 	paint::rect(0, layout::BAR_H, w, 1, 0xFFC8C0FF);
@@ -174,6 +179,21 @@ uint32_t hud::rank_color(Rank rank) {
 		0xFF90E8A0, 0xFFF0D890, 0xFF80A8FF, 0xFFE890F0
 	};
 	return COLORS[int(rank)];
+}
+
+const char *hud::route_name(Route route) {
+	switch (route) {
+	case Route::MAKAI: return "Makai";
+	case Route::JIGOKU: return "Jigoku";
+	default: return "";
+	}
+}
+
+const char *hud::boss_name(int scene) {
+	static constexpr const char *NAMES[] = {
+		"SinGyoku", "YuugenMagan", "Mima", "Elis", "Kikuri", "Sariel", "Konngara"
+	};
+	return (((scene >= 0) && (scene < 7)) ? NAMES[scene] : nullptr);
 }
 
 void hud::draw_bar(const World &world) {
@@ -293,24 +313,15 @@ void hud::draw_game_over(
 	}
 }
 
-void hud::draw_finished(const World &world, int32_t score) {
-	const Progress &p = world.progress;
+void hud::draw_route_select(int selection) {
+	static constexpr const char *ITEMS[2] = { "Makai", "Jigoku" };
+	static constexpr paint::Hint CHOOSE[] = { { Button::CIRCLE, "Choose" } };
 	veil();
 	paint::outlined(
-		FONT_LARGE, CENTER, 56, paint::YELLOW, "SinGyoku defeated", Align::CENTER
+		FONT_LARGE, CENTER, 64, paint::YELLOW, "Choose a Route", Align::CENTER
 	);
-	char line[32];
-	std::snprintf(line, sizeof(line), "Score  %d", int(score));
-	paint::outlined(FONT_MEDIUM, CENTER, 100, paint::WHITE, line, Align::CENTER);
-	paint::outlined(
-		FONT_SMALL, CENTER, 126, rank_color(p.rank), rank_name(p.rank), Align::CENTER
-	);
-	paint::outlined(
-		FONT_SMALL, CENTER, 170, paint::DIM,
-		"The routes to Jigoku and Makai come in a later version.", Align::CENTER
-	);
-	static constexpr paint::Hint NEXT[] = { { Button::CIRCLE, "High scores" } };
-	paint::hints(CENTER, 236, NEXT, 1, Align::CENTER);
+	menu(120, ITEMS, 2, selection);
+	paint::hints(CENTER, 236, CHOOSE, 1, Align::CENTER);
 }
 
 void hud::draw_speed(float fps, float work_ms) {

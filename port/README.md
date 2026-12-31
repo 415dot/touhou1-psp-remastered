@@ -1,6 +1,6 @@
 # PSP program
 
-Stages 1 to 5, the menus and Resume work. The routes to Jigoku and Makai are still missing.
+All 20 stages, both routes, the endings, the menus and Resume work.
 
 | Part | Where |
 | --- | --- |
@@ -23,8 +23,9 @@ You need Linux, or Ubuntu in WSL, with `g++`:
 bash port/test.sh
 ```
 
-This takes about 20 seconds. `game_test` checks single rules on small stages of its own. `play_test` lets a bot play
-Stages 1 to 5 on every difficulty with the real data from `dist/TH01PSP/TH01.DAT`, and is skipped without it.
+This takes about half a minute. `game_test` checks single rules on small stages of its own. `play_test` lets a bot play
+every scene on every difficulty, and `run_test` plays both routes from Stage 1 to the ending. These two need the real data
+from `dist/TH01PSP/TH01.DAT`, and are skipped without it.
 
 ## Build
 
@@ -54,8 +55,8 @@ saved as `TH01.SAV` in the same folder.
 
 | Console | State |
 | --- | --- |
-| PSP-2000 | Stages 1 to 5 were run on a real one |
-| PSP-1000 | Not tested yet. It has half the memory |
+| PSP-2000 | Build 11 was played on a real one, without frame drops |
+| PSP-1000 | Not tested yet. It has half the memory, and the data needs up to 16.8 MB of it |
 | PPSSPP | Every build |
 
 If something is wrong or too slow, please [open an issue](https://github.com/Aischii/touhou1-psp-remastered/issues/new). Name the PSP model, the stage, and the speed numbers.

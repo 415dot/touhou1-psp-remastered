@@ -8,7 +8,17 @@ constexpr int PELLET_SPEED_MAX = 20;
 constexpr int INVINCIBLE_AFTER_MISS = 150;
 
 constexpr int TIMER_STEP = 2;
-constexpr int TIMER_START[STAGES_PER_SCENE] = { 1000, 1000, 1000, 1000, 2000 };
+constexpr int TIMER_SHRINE[STAGES_PER_SCENE] = { 1000, 1000, 1000, 1000, 2000 };
+constexpr int TIMER_MAKAI[15] = {
+	1200, 1200, 1200, 1200, 3000,
+	1400, 1400, 1400, 1400, 4000,
+	1600, 1600, 1600,  600, 6000, // Quirk: Stage 19 starts at 600 in the original.
+};
+constexpr int TIMER_JIGOKU[15] = {
+	1200, 1200, 1200, 1200, 2000,
+	1400, 1400, 1400, 1400, 4000,
+	1600, 1800, 1800, 1600, 8000,
+};
 
 constexpr int DEALT_CELS = 3; // edge, half and front
 constexpr int MOVE_OUT_FRAMES = 10; // after a miss
@@ -16,6 +26,12 @@ constexpr int BONUS_FRAMES_MIN = 30;
 
 int limit(int value, int max) {
 	return ((value > max) ? max : value);
+}
+
+void update_highest(Progress &progress) {
+	if (progress.score > progress.score_highest) {
+		progress.score_highest = progress.score;
+	}
 }
 
 }
@@ -33,16 +49,52 @@ void World::scene_start() {
 	stage_start();
 }
 
+int scene_of(const Progress &progress) {
+	if (progress.stage < STAGES_PER_SCENE) {
+		return 0;
+	}
+	const int n = (progress.stage / STAGES_PER_SCENE);
+	return ((progress.route == Route::JIGOKU) ? (2 * n) : ((2 * n) - 1));
+}
+
+AfterScene after_scene(const Progress &progress) {
+	if (progress.route == Route::NONE) {
+		return AfterScene::ROUTE_CHOICE;
+	}
+	return ((progress.stage < (STAGES_PER_SCENE * Progress::SCENES_IN_RUN))
+		? AfterScene::NEXT_SCENE
+		: AfterScene::ENDING
+	);
+}
+
+int World::scene_id() const {
+	return scene_of(progress);
+}
+
+int World::stage_timer_start() const {
+	if (progress.stage < STAGES_PER_SCENE) {
+		return TIMER_SHRINE[progress.stage];
+	}
+	const int offset = (progress.stage - STAGES_PER_SCENE);
+	const int index = ((offset < 0) ? 0 : ((offset > 14) ? 14 : offset));
+	return ((progress.route == Route::JIGOKU) ? TIMER_JIGOKU[index] : TIMER_MAKAI[index]);
+}
+
 void World::stage_start() {
-	const int number = stage_in_scene();
 	cards_init();
 	obstacles_init();
 	shots_clear();
 	pellets_clear();
+	missiles_clear();
+	lasers_clear();
+	particles_clear();
 	orb = {};
 	boss = {};
 	bonus = {};
-	timer = TIMER_START[number];
+	if (is_boss_stage()) {
+		boss_start();
+	}
+	timer = stage_timer_start();
 	ticks_since_harry_up = 0;
 	combo = combo_max = 0;
 	player.invincible = false;
@@ -66,7 +118,7 @@ void World::life_reset() {
 
 int World::dealing_frames() const {
 	if (is_boss_stage()) {
-		return BOSS_ENTRANCE_FRAMES;
+		return boss.entrance_frames;
 	}
 	return (first_stage
 		? 1
@@ -85,6 +137,7 @@ void World::pellet_speed_lower(int max, int delta) {
 }
 
 void World::extend_check() {
+	update_highest(progress);
 	if (progress.score < ((progress.extends + 1) * SCORE_PER_EXTEND)) {
 		return;
 	}
@@ -149,12 +202,13 @@ void World::play_frame(uint8_t keys) {
 	if (is_boss_stage()) {
 		boss_update();
 	}
+	lasers_update();
 	orb_update();
 	pellets_update();
 	bool cleared = false;
 	if (is_boss_stage()) {
 		orb_hit_player();
-		cleared = (boss.hp <= 0);
+		cleared = boss.defeated;
 	} else {
 		cards_hit();
 		obstacles_update();
@@ -166,6 +220,8 @@ void World::play_frame(uint8_t keys) {
 	if (cleared) {
 		phase_frame = 0;
 		pellets_clear();
+		missiles_clear();
+		lasers_clear();
 		shots_clear();
 		if (is_boss_stage()) {
 			play_sound(SOUND_MISS);
@@ -199,6 +255,8 @@ void World::hit_update() {
 	shots_clear();
 	if (progress.lives <= 0) {
 		pellets_clear();
+		missiles_clear();
+		lasers_clear();
 		items_clear();
 		phase = Phase::GAME_OVER;
 		return;
@@ -248,6 +306,7 @@ void World::bonus_start() {
 	bonus.stage = (boss_stage ? (number * 10000) : ((number - 1) * 2000));
 	bonus.total = (bonus.time + bonus.combo + bonus.resources + bonus.stage);
 	progress.score += bonus.total;
+	update_highest(progress);
 	extend_check();
 	phase = Phase::BONUS;
 	phase_frame = 0;
@@ -263,6 +322,12 @@ void World::bonus_update(uint8_t keys) {
 		return;
 	}
 	const bool scene_done = is_boss_stage();
+	if (scene_done) {
+		const int slot = (progress.stage / STAGES_PER_SCENE);
+		if ((slot >= 0) && (slot < Progress::SCENES_IN_RUN)) {
+			progress.scene_continues[slot] = progress.continues;
+		}
+	}
 	progress.stage++;
 	progress.pellet_speed = ((progress.pellet_speed < 0) ? 0 : progress.pellet_speed);
 	if (scene_done) {
@@ -284,8 +349,8 @@ void World::step(uint8_t keys) {
 			bomb.requested = false;
 			phase = ((first_stage && !is_boss_stage()) ? Phase::WAITING : Phase::PLAYING);
 			phase_frame = 0;
-		} else if (is_boss_stage() && ((phase_frame % 18) == 0)) {
-			boss_rotate(1);
+		} else if (is_boss_stage()) {
+			boss_enter_step();
 		}
 		break;
 	case Phase::WAITING:
@@ -316,8 +381,18 @@ void World::step(uint8_t keys) {
 		respawn_update();
 		break;
 	case Phase::DEFEATED:
-		if (++phase_frame >= DEFEAT_FRAMES) {
-			bonus_start();
+		boss_defeat_step();
+		if (++phase_frame >= boss.defeat_frames) {
+			if (is_final_boss()) {
+				progress.score += 50000;
+				extend_check();
+				progress.scene_continues[Progress::SCENES_IN_RUN - 1] = progress.continues;
+				progress.stage++;
+				progress.pellet_speed = ((progress.pellet_speed < 0) ? 0 : progress.pellet_speed);
+				phase = Phase::FINISHED;
+			} else {
+				bonus_start();
+			}
 		}
 		break;
 	case Phase::BONUS:
@@ -330,6 +405,7 @@ void World::step(uint8_t keys) {
 }
 
 void World::continue_game() {
+	update_highest(progress);
 	progress.lives = Progress::LIVES_START;
 	progress.bombs = progress.continue_bombs;
 	progress.score = 0;

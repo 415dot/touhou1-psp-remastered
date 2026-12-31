@@ -2,10 +2,11 @@
 
 #include <cstdint>
 
-// The sheets of sprites in TH01.DAT that a stage is drawn with.
+// The sheets of sprites in TH01.DAT that a stage is drawn with. The first six
+// stay in memory; SCENE_0..SCENE_7 belong to whichever scene is loaded.
 enum class SpriteSheet : uint8_t {
-	STAGE, PLAYER, PLAYER_48X48, PLAYER_48X32, BOSS_SPHERE, BOSS_FLASH, BOSS_PERSON,
-	BOMB_SIGNS,
+	STAGE, PLAYER, PLAYER_48X48, PLAYER_48X32, BOMB_SIGNS, MISSILES,
+	SCENE_0, SCENE_1, SCENE_2, SCENE_3, SCENE_4, SCENE_5, SCENE_6, SCENE_7,
 	COUNT
 };
 

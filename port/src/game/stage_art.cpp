@@ -1,5 +1,7 @@
 #include "stage_art.hpp"
 
+#include <cmath>
+
 namespace {
 
 using Sheet = SpriteSheet;
@@ -50,14 +52,110 @@ float pulse(int frame, int frames) {
 	return (float((n < half) ? n : (frames - n)) / half);
 }
 
-Sheet boss_sheet(SinGyoku::Form form) {
+Sheet singyoku_sheet(SinGyoku::Form form) {
 	switch (form) {
-	case SinGyoku::Form::FLASH: return Sheet::BOSS_FLASH;
-	case SinGyoku::Form::PERSON: return Sheet::BOSS_PERSON;
-	default: return Sheet::BOSS_SPHERE;
+	case SinGyoku::Form::FLASH: return Sheet::SCENE_1;
+	case SinGyoku::Form::PERSON: return Sheet::SCENE_2;
+	default: return Sheet::SCENE_0;
 	}
 }
 
+void draw_line(
+	DrawList &draw, float x1, float y1, float x2, float y2,
+	float thickness, uint32_t color, bool additive
+) {
+	const float dx = (x2 - x1);
+	const float dy = (y2 - y1);
+	const float length = std::hypot(dx, dy);
+	if (length < 1.0f) {
+		return;
+	}
+	const float cx = ((x1 + x2) * 0.5f);
+	const float cy = ((y1 + y2) * 0.5f);
+	const int angle = int(std::atan2(dy, dx) * (65536.0f / 6.2831853f));
+	if (additive) {
+		draw.light(EFFECT_LINE, cx, cy, length, thickness, color, angle);
+	} else {
+		draw.tint(EFFECT_LINE, cx, cy, length, thickness, color, angle);
+	}
+}
+
+void draw_square(
+	DrawList &draw, int cx, int cy, int radius, uint8_t angle, uint32_t color
+) {
+	float px[4];
+	float py[4];
+	for (int i = 0; i < 4; i++) {
+		const Vector offset = polar(angle, to_subpixels(radius));
+		px[i] = (cx + (float(offset.x) / SUBPIXELS));
+		py[i] = (cy + (float(offset.y) / SUBPIXELS));
+		angle += 0x40;
+	}
+	for (int i = 0; i < 4; i++) {
+		const int next = ((i + 1) & 3);
+		draw_line(draw, px[i], py[i], px[next], py[next], 3.0f, color, true);
+	}
+}
+
+}
+
+const char *scene_sheet_name(int scene, int slot) {
+	if (scene == 0) {
+		switch (slot) {
+		case 0: return "singyoku";
+		case 1: return "singyoku.flash";
+		case 2: return "singyoku.form";
+		default: return nullptr;
+		}
+	}
+	if (scene == 1) {
+		return ((slot == 0) ? "yuugenmagan" : nullptr);
+	}
+	if (scene == 2) {
+		switch (slot) {
+		case 0: return "mima";
+		case 1: return "mima.anim";
+		default: return nullptr;
+		}
+	}
+	if (scene == 3) {
+		switch (slot) {
+		case 0: return "elis";
+		case 1: return "elis.attack";
+		case 2: return "elis.bat";
+		case 3: return "elis.grc";
+		default: return nullptr;
+		}
+	}
+	if (scene == 4) {
+		switch (slot) {
+		case 0: return "kikuri.soul";
+		case 1: return "kikuri.tear";
+		case 2: return "kikuri.ripple";
+		default: return nullptr;
+		}
+	}
+	if (scene == 5) {
+		switch (slot) {
+		case 0: return "sariel.shield";
+		case 1: return "sariel.wand";
+		case 2: return "sariel.dress";
+		case 3: return "sariel.vortex";
+		case 4: return "sariel.bird";
+		case 5: return "sariel.cross";
+		case 6: return "sariel.leaf";
+		default: return nullptr;
+		}
+	}
+	if (scene == 6) {
+		switch (slot) {
+		case 0: return "konngara.head";
+		case 1: return "konngara.face";
+		case 2: return "konngara.aim";
+		default: return nullptr;
+		}
+	}
+	return nullptr;
 }
 
 void StageArt::start(const World &world) {
@@ -74,7 +172,6 @@ void StageArt::remember(const World &world) {
 	phase = world.phase;
 	stage = world.progress.stage;
 	boss_hp = world.boss.hp;
-	boss_rising = world.boss.rising;
 	bomb_active = world.bomb.active;
 	for (int i = 0; i < world.card_count; i++) {
 		cards[i] = world.cards[i].state;
@@ -148,9 +245,12 @@ void StageArt::add_events(const World &world) {
 		effects.enemy_killed(((boss_x + orb_x) / 2), ((boss_y + orb_y) / 2));
 		shake = 5;
 	}
-	if (world.boss.rising && !boss_rising) {
+	if (world.boss.slam_landed) {
 		effects.boss_burns(boss_x, PLAYFIELD_BOTTOM);
 		shake = 8;
+	}
+	if ((world.scene_id() == 5) && world.is_boss_stage() && (world.sariel.shake_frames > 0)) {
+		shake = ((shake < 5) ? 5 : shake);
 	}
 	if (world.phase == Phase::DEFEATED) {
 		if ((world.phase_frame < DEFEAT_BURST_FRAME) && ((world.phase_frame % 5) == 1)) {
@@ -261,9 +361,640 @@ void StageArt::draw_obstacles(const World &world) {
 	}
 }
 
+void StageArt::draw_particles(const World &world) {
+	for (const auto &p : world.particles) {
+		if (!p.alive) {
+			continue;
+		}
+		draw.moving(p.vx, p.vy);
+		draw.light(
+			EFFECT_STAR, (float(p.x) / SUBPIXELS), (float(p.y) / SUBPIXELS),
+			9, 9, rgba(WHITE, 140)
+		);
+	}
+	draw.still();
+}
+
+void StageArt::draw_mima(const World &world) {
+	const Boss &b = world.boss;
+	const Mima &m = world.mima;
+	const bool defeated = (world.phase == Phase::DEFEATED);
+	if (defeated && (world.phase_frame >= DEFEAT_BURST_FRAME)) {
+		return;
+	}
+	if (m.darken > 0) {
+		draw.veil(rgba(NIGHT, (m.darken * 35)));
+	}
+	const int alpha = (m.visible
+		? 255
+		: limit(((m.reveal_h * 255) / (Mima::H / 2)), 255)
+	);
+	if (alpha > 0) {
+		draw.light(
+			EFFECT_GLOW, b.center_x(), b.center_y(), 210, 210,
+			rgba(0x7050E8, ((alpha * (85 + int(35 * pulse(frame, 90)))) / 255))
+		);
+		if (!m.visible && !defeated) {
+			const float ring = (30.0f + (m.reveal_h * 1.9f));
+			draw.light(EFFECT_RING, b.center_x(), b.center_y(), ring, ring, rgba(0xB090FF, 160));
+		}
+		draw.sprite(Sheet::SCENE_0, b.left, b.top, 0, alpha);
+		const bool show_anim = (m.visible && (m.casting || m.meteor_active));
+		const int anim_cel = (m.casting ? 0 : (1 + ((m.frame / 8) % 4)));
+		if (show_anim) {
+			draw.sprite(Sheet::SCENE_1, b.left, (b.top + Mima::ANIM_TOP), anim_cel, alpha);
+		}
+		if (defeated) {
+			const uint32_t flash = rgba(WHITE, (world.phase_frame * 3));
+			draw.silhouette(Sheet::SCENE_0, b.left, b.top, 0, flash);
+			if (show_anim) {
+				draw.silhouette(Sheet::SCENE_1, b.left, (b.top + Mima::ANIM_TOP), anim_cel, flash);
+			}
+		} else if (b.invincible) {
+			constexpr int FLASH_FRAMES = 14;
+			const uint32_t flash = rgba(WHITE, (((FLASH_FRAMES - b.hit_frame) * 230) / FLASH_FRAMES));
+			draw.silhouette(Sheet::SCENE_0, b.left, b.top, 0, flash);
+			if (show_anim) {
+				draw.silhouette(Sheet::SCENE_1, b.left, (b.top + Mima::ANIM_TOP), anim_cel, flash);
+			}
+		}
+	}
+	if (m.square_count >= 1) {
+		draw_square(
+			draw, b.center_x(), b.center_y(), m.square_radius, m.square_angle,
+			rgba(WHITE, 210)
+		);
+	}
+	if (m.square_count >= 2) {
+		draw_square(
+			draw, b.center_x(), b.center_y(), m.square_radius,
+			uint8_t(0 - m.square_angle), rgba(0xC0B0FF, 200)
+		);
+	}
+	// Pillar warnings stay behind bullets.
+	if ((m.phase == 3) && (m.pattern == 0)) {
+		for (int i = 0; i < Mima::PILLARS; i++) {
+			const int t = m.pillar_time[i];
+			if (t <= 32) {
+				continue;
+			}
+			const float px = float(m.pillar_x[i]);
+			draw.light(
+				EFFECT_RING, px, PLAYFIELD_BOTTOM, (t * 2.0f), (t * 2.0f),
+				rgba(WHITE, 190)
+			);
+			draw_line(
+				draw, Mima::BASE_CENTER_X, Mima::BASE_CENTER_Y,
+				px, PLAYFIELD_BOTTOM, 3.0f, rgba(0x7088FF, 150), true
+			);
+		}
+	}
+}
+
+void StageArt::draw_kikuri(const World &world) {
+	const Boss &b = world.boss;
+	const Kikuri &k = world.kikuri;
+	const bool defeated = (world.phase == Phase::DEFEATED);
+	if (defeated && (world.phase_frame >= DEFEAT_BURST_FRAME)) {
+		return;
+	}
+	// Entrance barn-door veil and expanding rings.
+	if (world.phase == Phase::ENTERING) {
+		const int n = world.phase_frame;
+		if (n < 70) {
+			draw.veil(rgba(0x000000, (((70 - n) * 200) / 70)));
+		} else {
+			for (int r = 0; r < 3; r++) {
+				const int size = (((n - 70) * 6) + (r * 90));
+				const int alpha = limit((220 - ((n - 70) * 3)), 220);
+				draw.light(
+					EFFECT_RING, Kikuri::DISC_X, Kikuri::DISC_Y,
+					float(size), float(size), rgba(0xD0A0FF, alpha)
+				);
+			}
+		}
+	}
+	// Light ball shifts from cool lavender to warm gold during phase 3.
+	const int w = k.lightball_warmth;
+	const uint32_t ball_color = (
+		(uint32_t(0xA0 + (w * 19)) << 16) |
+		(uint32_t(0xB0 + (w * 2)) << 8) |
+		uint32_t(0xFF - (w * 25))
+	);
+	draw.light(
+		EFFECT_GLOW, Kikuri::LIGHTBALL_X, Kikuri::LIGHTBALL_Y, 96, 96,
+		rgba(ball_color, (110 + int(45 * pulse(frame, 60))))
+	);
+	if (defeated) {
+		draw.light(
+			EFFECT_GLOW, Kikuri::DISC_X, Kikuri::DISC_Y, 240, 240,
+			rgba(WHITE, limit((world.phase_frame * 3), 240))
+		);
+	} else if (b.invincible) {
+		constexpr int FLASH_FRAMES = 14;
+		const int a = (((FLASH_FRAMES - b.hit_frame) * 220) / FLASH_FRAMES);
+		if (a > 0) {
+			draw.light(EFFECT_GLOW, Kikuri::DISC_X, Kikuri::DISC_Y, 210, 210, rgba(WHITE, a));
+			draw.light(EFFECT_RING, Kikuri::DISC_X, Kikuri::DISC_Y, 175, 175, rgba(0xFFE0FF, a));
+		}
+	}
+	for (const auto &s : k.souls) {
+		if (!s.active) {
+			continue;
+		}
+		draw.moving(((s.left - s.left_before) * 16), ((s.top - s.top_before) * 16));
+		draw.light(EFFECT_GLOW, s.center_x(), s.center_y(), 64, 64, rgba(0xC080FF, 160));
+		draw.sprite(Sheet::SCENE_0, s.left, s.top, s.cel);
+	}
+	draw.still();
+}
+
+void StageArt::draw_kikuri_hazards(const World &world) {
+	if (!world.is_boss_stage() || (world.scene_id() != 4) || (world.phase >= Phase::BONUS)) {
+		return;
+	}
+	const bool moves = (world.phase == Phase::PLAYING);
+	for (const auto &t : world.kikuri.tears) {
+		if (t.frame == 0) {
+			continue;
+		}
+		if (t.top <= Kikuri::TEAR_TOP_MAX) {
+			if (moves) {
+				draw.moving(((t.left - t.left_before) * 16), ((t.top - t.top_before) * 16));
+			}
+			draw.light(
+				EFFECT_GLOW, (t.left + 8), (t.top + 8), 32, 32, rgba(0xFF70B0, 170)
+			);
+			draw.sprite(Sheet::SCENE_1, t.left, t.top, 0);
+			draw.still();
+			continue;
+		}
+		// Draw expanding floor ripple columns cleanly without alignment gaps.
+		const auto draw_column = [&](int x, int step) {
+			if ((step < 0) || (step > 10)) {
+				return;
+			}
+			const int rise = ((step == 0)
+				? 0
+				: ((step <= 5) ? (8 * (step - 1)) : (8 * (9 - step)))
+			);
+			const int top = (Kikuri::TEAR_TOP_MAX - rise);
+			const int quarter = ((step == 0)
+				? 1
+				: ((step <= 4) ? 2 : ((step <= 9) ? 1 : 4))
+			);
+			draw.light(
+				EFFECT_GLOW, (x + 8), (PLAYFIELD_BOTTOM - 10), 40, 40,
+				rgba(0xFF5090, 170)
+			);
+			if (quarter != 4) {
+				draw.sprite(Sheet::SCENE_2, x, top, 0, 255, quarter);
+			}
+		};
+		const int f = t.frame;
+		if (f < 55) {
+			draw_column(t.left, (f / 5));
+		}
+		if ((f >= 10) && (f < 65)) {
+			const int s = ((f - 10) / 5);
+			draw_column((t.left - 16), s);
+			draw_column((t.left + 16), s);
+		}
+		if ((f >= 20) && (f < 75)) {
+			const int s = ((f - 20) / 5);
+			draw_column((t.left - 32), s);
+			draw_column((t.left + 32), s);
+		}
+	}
+}
+
+void StageArt::draw_konngara(const World &world) {
+	const Boss &b = world.boss;
+	const Konngara &k = world.konngara;
+	const bool defeated = (world.phase == Phase::DEFEATED);
+	if (defeated) {
+		// Soft flash across Kuji frames instead of harsh black/white strobe.
+		if (world.phase_frame < 90) {
+			draw.veil(rgba(WHITE, (k.siddham_flash * 16)));
+		} else {
+			draw.veil(rgba(0x000000, (((world.phase_frame - 90) * 255) / 90)));
+		}
+		return;
+	}
+	if (world.phase == Phase::ENTERING) {
+		if (world.phase_frame < 60) {
+			draw.veil(rgba(0x000000, (((60 - world.phase_frame) * 230) / 60)));
+		}
+	}
+	// During slash frames 0..5 the pre-baked GRZ image replaces Konngara's head.
+	const bool show_head = ((k.bg_picture < 0) || (k.bg_picture == 6));
+	if (show_head) {
+		const int dir = int(k.face_dir);
+		draw.light(
+			EFFECT_GLOW, (Konngara::HEAD_LEFT + 40), (Konngara::HEAD_TOP + 64),
+			180, 180, rgba(0xC03050, (70 + int(30 * pulse(frame, 80))))
+		);
+		draw.sprite(Sheet::SCENE_0, Konngara::HEAD_LEFT, Konngara::HEAD_TOP, dir);
+		Sheet expr_sheet = Sheet::SCENE_0;
+		int expr_cel = -1;
+		if ((k.face_expr == Konngara::FaceExpr::CLOSED) || (k.face_expr == Konngara::FaceExpr::GLARE)) {
+			expr_sheet = Sheet::SCENE_1;
+			expr_cel = (((int(k.face_expr) - 1) * 3) + dir);
+		} else if (k.face_expr == Konngara::FaceExpr::AIM) {
+			expr_sheet = Sheet::SCENE_2;
+			expr_cel = dir;
+		}
+		if (expr_cel >= 0) {
+			draw.sprite(expr_sheet, Konngara::FACE_LEFT, Konngara::FACE_TOP, expr_cel);
+		}
+		if (b.invincible) {
+			constexpr int FLASH_FRAMES = 14;
+			const uint32_t flash = rgba(WHITE, (((FLASH_FRAMES - b.hit_frame) * 230) / FLASH_FRAMES));
+			draw.silhouette(Sheet::SCENE_0, Konngara::HEAD_LEFT, Konngara::HEAD_TOP, dir, flash);
+			if (expr_cel >= 0) {
+				draw.silhouette(expr_sheet, Konngara::FACE_LEFT, Konngara::FACE_TOP, expr_cel, flash);
+			}
+		}
+	}
+	if (k.siddham_flash > 0) {
+		draw.light(
+			EFFECT_GLOW, PLAYFIELD_CENTER_X, (PLAYFIELD_TOP + (PLAYFIELD_H / 2)),
+			340, 260, rgba(0xA0E8FF, (k.siddham_flash * 14))
+		);
+	}
+	if (k.diamond_active) {
+		for (int i = 0; i < k.diamond_count; i++) {
+			draw.light(
+				EFFECT_STAR, (k.diamond_x[i] + 4), (k.diamond_y[i] + 4),
+				26, 26, rgba(0x80D0FF, 230)
+			);
+		}
+	}
+	if (k.swordray_active) {
+		draw_line(
+			draw, Konngara::SWORD_X, Konngara::SWORD_Y,
+			k.swordray_x, k.swordray_y, 3.0f, rgba(0xFFB060, 190), true
+		);
+	}
+}
+
+void StageArt::draw_konngara_hazards(const World &world) {
+	if (!world.is_boss_stage() || (world.scene_id() != 6) || (world.phase >= Phase::BONUS)) {
+		return;
+	}
+	for (const auto &s : world.konngara.snakes) {
+		if (!s.active) {
+			continue;
+		}
+		for (int j = (Konngara::SNAKE_TRAIL - 1); j >= 1; j--) {
+			draw.light(
+				EFFECT_STAR, (s.left[j] + 4), (s.top[j] + 4),
+				16, 16, rgba(0x70A8FF, (210 - (j * 30)))
+			);
+		}
+		draw.tint(EFFECT_DISC, (s.left[0] + 4), (s.top[0] + 4), 14, 14, rgba(0x70D0FF, 240));
+		draw.tint(EFFECT_STAR, (s.left[0] + 4), (s.top[0] + 4), 22, 22, rgba(WHITE, 255));
+	}
+}
+
+void StageArt::draw_yuugenmagan(const World &world) {
+	const YuugenMagan &y = world.yuugenmagan;
+	const bool defeated = (world.phase == Phase::DEFEATED);
+	if (defeated && (world.phase_frame >= DEFEAT_BURST_FRAME)) {
+		return;
+	}
+	const int alpha = ((world.phase == Phase::ENTERING)
+		? limit(((world.phase_frame * 255) / 80), 255)
+		: 255
+	);
+	for (const auto &e : y.eyes) {
+		if (e.cel == YuugenMagan::HIDDEN) {
+			continue;
+		}
+		if (e.hitbox_active) {
+			draw.light(
+				EFFECT_GLOW, e.center_x(), e.center_y(), 92, 74,
+				rgba(0xA050FF, (75 + int(35 * pulse(frame, 50))))
+			);
+		}
+		draw.sprite(Sheet::SCENE_0, e.left, e.top, e.cel, alpha);
+		if (defeated) {
+			draw.silhouette(Sheet::SCENE_0, e.left, e.top, e.cel, rgba(WHITE, (world.phase_frame * 3)));
+		} else if (world.boss.invincible && e.hitbox_active) {
+			constexpr int FLASH_FRAMES = 14;
+			draw.silhouette(
+				Sheet::SCENE_0, e.left, e.top, e.cel,
+				rgba(WHITE, (((FLASH_FRAMES - world.boss.hit_frame) * 200) / FLASH_FRAMES))
+			);
+		}
+	}
+}
+
+void StageArt::draw_yuugenmagan_hazards(const World &world) {
+	if (!world.is_boss_stage() || (world.scene_id() != 1) || (world.phase >= Phase::BONUS)) {
+		return;
+	}
+	const YuugenMagan &y = world.yuugenmagan;
+	for (int i = 0; i < y.line_count; i++) {
+		const auto &l = y.lines[i];
+		if (!l.active) {
+			continue;
+		}
+		const uint32_t outer = (l.vertical ? 0xA050FF : 0x60A0FF);
+		const float core = (l.vertical ? 4.0f : 3.5f);
+		draw_line(draw, l.x1, l.y1, l.x2, l.y2, 16.0f, rgba(outer, 130), true);
+		draw_line(draw, l.x1, l.y1, l.x2, l.y2, 7.0f, rgba(0xE0C8FF, 230), false);
+		draw_line(draw, l.x1, l.y1, l.x2, l.y2, core, rgba(WHITE, 255), false);
+	}
+}
+
+void StageArt::draw_elis(const World &world) {
+	const Elis &e = world.elis;
+	const bool defeated = (world.phase == Phase::DEFEATED);
+	if (defeated && (world.phase_frame >= DEFEAT_BURST_FRAME)) {
+		return;
+	}
+	if (world.phase == Phase::ENTERING) {
+		for (int i = 0; i < 2; i++) {
+			const uint8_t a = uint8_t((world.phase_frame * 6) + (i * 128));
+			const Vector v = polar(a, to_subpixels(96));
+			draw.light(
+				EFFECT_RING, (Elis::BASE_CENTER_X + to_pixel(v.x)), (Elis::BASE_CENTER_Y - 14 + to_pixel(v.y)),
+				44, 44, rgba(0xC080FF, 200)
+			);
+		}
+		if (world.phase_frame > 60) {
+			draw.sprite(Sheet::SCENE_0, e.girl_left, e.girl_top, 0, limit(((world.phase_frame - 60) * 3), 255));
+		}
+		return;
+	}
+	if (e.circle_active) {
+		draw.light(EFFECT_RING, e.circle_cx, e.circle_cy, (e.circle_r * 2.0f), (e.circle_r * 2.0f), rgba(0xE0C0FF, 190));
+	}
+	if (e.star_active) {
+		const auto pt = [&](uint8_t a) {
+			const Vector v = polar(a, to_subpixels(Elis::BIG_CIRCLE_R));
+			return std::pair<float, float>(e.girl_center_x() + to_pixel(v.x), e.girl_center_y() + to_pixel(v.y));
+		};
+		const auto seg = [&](uint8_t a1, uint8_t a2) {
+			const auto p1 = pt(a1), p2 = pt(a2);
+			draw_line(draw, p1.first, p1.second, p2.first, p2.second, 3.0f, rgba(0xFFD0FF, 210), true);
+		};
+		seg(0xC0, 0x16); seg(0xC0, 0x6A); seg(0x16, 0x6A);
+		seg(0x40, 0x96); seg(0x40, 0xEA); seg(0x96, 0xEA);
+	}
+	for (const auto &s : e.stars) {
+		if (s.active) draw.light(EFFECT_STAR, s.left + 4, s.top + 4, 20, 20, rgba(0xFFE080, 220));
+	}
+	for (const auto &r : e.rifts) {
+		if (r.active) draw.silhouette(Sheet::SCENE_3, r.left, r.top, r.cel, rgba(0xD080FF, 220));
+	}
+	for (const auto &s : e.spheres) {
+		if (s.active) draw.silhouette(Sheet::SCENE_3, s.left, s.top, s.cel, rgba(0xD080FF, 220));
+	}
+	if (!e.visible) {
+		return;
+	}
+	const Sheet sheet = ((e.sheet == Elis::SHEET_BAT) ? Sheet::SCENE_2 : ((e.sheet == Elis::SHEET_ATTACK) ? Sheet::SCENE_1 : Sheet::SCENE_0));
+	const int bx = ((e.form == Elis::BAT) ? e.bat_left : e.girl_left);
+	const int by = ((e.form == Elis::BAT) ? e.bat_top : e.girl_top);
+	draw.sprite(sheet, bx, by, e.cel);
+	if (defeated) {
+		draw.silhouette(sheet, bx, by, e.cel, rgba(WHITE, (world.phase_frame * 3)));
+	} else if (world.boss.invincible) {
+		constexpr int FLASH_FRAMES = 14;
+		draw.silhouette(sheet, bx, by, e.cel, rgba(WHITE, (((FLASH_FRAMES - world.boss.hit_frame) * 230) / FLASH_FRAMES)));
+	}
+}
+
+void StageArt::draw_elis_hazards(const World &world) {
+	if (!world.is_boss_stage() || (world.scene_id() != 3) || (world.phase >= Phase::BONUS)) {
+		return;
+	}
+	const Elis &e = world.elis;
+	if (e.safety_active) {
+		const float cx = (e.safety_target_left + (Player::W / 2));
+		const float cy = Player::CENTER_Y;
+		draw.light(EFFECT_RING, cx, cy, (Elis::BIG_CIRCLE_R * 2.0f), (Elis::BIG_CIRCLE_R * 2.0f), rgba(WHITE, 255));
+	}
+}
+
+void StageArt::draw_sariel(const World &world) {
+	const Boss &b = world.boss;
+	const Sariel &s = world.sariel;
+	const bool defeated = (world.phase == Phase::DEFEATED);
+	if (defeated) {
+		if (world.phase_frame >= 120) {
+			draw.veil(rgba(0x000000, (((world.phase_frame - 120) * 255) / 60)));
+		} else {
+			draw.light(
+				EFFECT_GLOW, Sariel::SEAL_CENTER_X, Sariel::SEAL_CENTER_Y,
+				300, 300, rgba(WHITE, ((120 - world.phase_frame) * 2))
+			);
+		}
+		return;
+	}
+	if (world.phase == Phase::ENTERING) {
+		const int n = world.phase_frame;
+		if (n < 40) {
+			draw.veil(rgba(0x000000, (((40 - n) * 220) / 40)));
+		}
+		for (int i = 0; i < 3; i++) {
+			const int size = ((n * 4) + (i * 80));
+			const int alpha = limit((200 - n), 200);
+			draw.light(
+				EFFECT_RING, Sariel::SEAL_CENTER_X, Sariel::SEAL_CENTER_Y,
+				float(size), float(size), rgba(0xE0C0FF, alpha)
+			);
+		}
+		return;
+	}
+	if (s.phase == Sariel::PHASE_FORM1_DEFEATED) {
+		if (s.flash_frames > 0) {
+			draw.veil(rgba(WHITE, limit((s.flash_frames * 5), 200)));
+		}
+		if (s.bg_trans_progress > 0) {
+			draw.veil(rgba(0xE0E8FF, ((s.bg_trans_progress * 180) / 100)));
+		}
+		return;
+	}
+	// Ambient sparks behind sprites.
+	for (const auto &sp : s.sparks) {
+		if (sp.active) {
+			draw.light(EFFECT_STAR, sp.x, sp.y, 10, 10, rgba(0xE0C8FF, 180));
+		}
+	}
+	if (s.phase < Sariel::PHASE_FORM1_DEFEATED) {
+		draw.sprite(Sheet::SCENE_0, Sariel::SHIELD_LEFT, Sariel::SHIELD_TOP, s.shield_cel);
+		draw.sprite(Sheet::SCENE_2, Sariel::DRESS_LEFT, Sariel::DRESS_TOP, s.dress_cel);
+		if (s.wand_cel >= 0) {
+			draw.sprite(Sheet::SCENE_1, Sariel::WAND_LEFT, Sariel::WAND_TOP, s.wand_cel);
+		}
+		if (b.invincible) {
+			constexpr int FLASH_FRAMES = 14;
+			const int a = (((FLASH_FRAMES - b.hit_frame) * 230) / FLASH_FRAMES);
+			if (a > 0) {
+				const uint32_t flash = rgba(WHITE, a);
+				draw.silhouette(Sheet::SCENE_0, Sariel::SHIELD_LEFT, Sariel::SHIELD_TOP, s.shield_cel, flash);
+				draw.silhouette(Sheet::SCENE_2, Sariel::DRESS_LEFT, Sariel::DRESS_TOP, s.dress_cel, flash);
+				if (s.wand_cel >= 0) {
+					draw.silhouette(Sheet::SCENE_1, Sariel::WAND_LEFT, Sariel::WAND_TOP, s.wand_cel, flash);
+				}
+				draw.light(
+					EFFECT_GLOW, (Sariel::FACE_LEFT + (Sariel::FACE_W / 2)),
+					(Sariel::FACE_TOP + (Sariel::FACE_H / 2)), 96, 96, flash
+				);
+			}
+		}
+		if (s.bg_trans_progress > 0) {
+			const int alpha = ((s.bg_trans_progress < 50)
+				? ((s.bg_trans_progress * 180) / 50)
+				: (((100 - s.bg_trans_progress) * 180) / 50)
+			);
+			draw.veil(rgba(0xB8C8FF, alpha));
+		}
+		for (int i = 0; i < Sariel::LASER_SPAWNERS; i++) {
+			if (s.spawner_active[i] && (s.spawner_r[i] > 0)) {
+				const float d = float(s.spawner_r[i] * 2);
+				draw.light(EFFECT_RING, s.spawner_x[i], s.spawner_y[i], d, d, rgba(0xC070FF, 220));
+			}
+		}
+		for (const auto &v : s.vortices) {
+			if (v.active) {
+				draw.sprite(Sheet::SCENE_3, v.left, v.top, (s.frame % 3));
+			}
+		}
+		for (int i = 0; i < s.egg_count; i++) {
+			draw.sprite(Sheet::SCENE_4, s.eggs[i].left, s.eggs[i].top, 0);
+		}
+		if (s.cross_active) {
+			draw.sprite(Sheet::SCENE_5, (s.cross_x / 16), (s.cross_y / 16), s.cross_cel);
+		}
+	} else {
+		// Form 2 gentle warm background pulse.
+		if (s.pulse_level > 0) {
+			draw.light(
+				EFFECT_GLOW, Sariel::SEAL_CENTER_X, Sariel::SEAL_CENTER_Y,
+				360, 280, rgba(0xFFD0A0, (s.pulse_level * 12))
+			);
+		}
+		if (s.dotted_active && (s.dotted_r > 0)) {
+			const float d = float(s.dotted_r * 2);
+			draw.light(
+				EFFECT_RING, Sariel::SEAL_CENTER_X, Sariel::SEAL_CENTER_Y,
+				d, d, rgba(WHITE, 190)
+			);
+		}
+		if (b.invincible) {
+			constexpr int FLASH_FRAMES = 14;
+			const int a = (((FLASH_FRAMES - b.hit_frame) * 230) / FLASH_FRAMES);
+			if (a > 0) {
+				draw.light(
+					EFFECT_GLOW, (Sariel::FACE_LEFT + (Sariel::FACE_W / 2)),
+					(Sariel::FACE_TOP + (Sariel::FACE_H / 2)), 112, 112, rgba(WHITE, a)
+				);
+			}
+		}
+	}
+	if (s.ray_active) {
+		if (s.ray_sym) {
+			const int rx = ((PLAYFIELD_RIGHT - 1) - s.ray_tx);
+			draw_line(draw, s.ray_ox, s.ray_oy, s.ray_tx, s.ray_ty, 2.5f, rgba(WHITE, 210), true);
+			draw_line(draw, s.ray_ox, s.ray_oy, rx, s.ray_ty, 2.5f, rgba(WHITE, 210), true);
+			if (s.debris_active) {
+				draw.sprite(Sheet::SCENE_3, (s.ray_tx - 16), (s.ray_ty - 16), s.ray_debris_cel);
+				draw.sprite(Sheet::SCENE_3, (rx - 16), (s.ray_ty - 16), s.ray_debris_cel);
+			}
+		} else {
+			draw_line(draw, s.ray_ox, s.ray_oy, s.ray_tx, s.ray_ty, 2.5f, rgba(WHITE, 210), true);
+		}
+	}
+}
+
+void StageArt::draw_sariel_hazards(const World &world) {
+	if (!world.is_boss_stage() || (world.scene_id() != 5) || (world.phase >= Phase::BONUS)) {
+		return;
+	}
+	const Sariel &s = world.sariel;
+	// Birds (hatching and flying).
+	for (const auto &bird : s.birds) {
+		if (!bird.active) {
+			continue;
+		}
+		int cel = 0;
+		if (bird.hatch_time > 0) {
+			const int elapsed = (bird.hatch_frames - bird.hatch_time);
+			cel = (1 + ((elapsed * 5) / bird.hatch_frames));
+			if (cel > 5) {
+				cel = 5;
+			}
+		} else {
+			cel = (6 + ((s.frame / 5) % 2));
+		}
+		draw.light(EFFECT_GLOW, (bird.left + 16), (bird.top + 16), 38, 38, rgba(0xC0D8FF, 150));
+		draw.sprite(Sheet::SCENE_4, int(bird.left), int(bird.top), cel);
+	}
+	// Detonating snowflake.
+	if (s.flake_phase == 2) {
+		draw.light(EFFECT_STAR, (s.flake_x / 16.0f), (s.flake_y / 16.0f), 26, 26, rgba(WHITE, 240));
+	} else if (s.flake_phase >= 3) {
+		const float fx = (s.flake_x / 16.0f);
+		const float fy = float(Player::CENTER_Y);
+		if (s.flake_r1 > 0) {
+			draw.light(EFFECT_RING, fx, fy, float(s.flake_r1 * 2), float(s.flake_r2 * 2), rgba(0x90E0FF, 220));
+			draw.light(EFFECT_RING, fx, fy, float(s.flake_r2 * 2), float(s.flake_r1 * 2), rgba(0x90E0FF, 220));
+		}
+		if (s.flake_ri > 0) {
+			draw.light(EFFECT_RING, fx, fy, float(s.flake_ri * 2), float(s.flake_ri * 2), rgba(WHITE, 235));
+		}
+		draw.light(EFFECT_STAR, float(s.flake_star_x), float(s.flake_star_y), 20, 20, rgba(WHITE, 240));
+	}
+	// Swaying leaves (Form 2).
+	for (const auto &lf : s.leaves) {
+		if (lf.state == 0) {
+			continue;
+		}
+		const float lx = (lf.x / 10.0f);
+		const float ly = (lf.y / 10.0f);
+		if (lf.state == 1) {
+			draw.light(EFFECT_STAR, lx, ly, 16, 16, rgba(0xFFE0B0, 220));
+		} else if (lf.state <= 4) {
+			// Original forgot to convert subpixels to pixels here; render centered properly.
+			draw.sprite(Sheet::SCENE_6, int(lx - 16), int(ly - 16), (lf.state - 2));
+		} else {
+			draw.light(EFFECT_DISC, lx, ly, 10, 10, rgba(0xFFE8B0, 220));
+			draw.light(EFFECT_STAR, lx, ly, 18, 18, rgba(WHITE, 240));
+		}
+	}
+}
+
 void StageArt::draw_boss(const World &world) {
-	const SinGyoku &b = world.boss;
+	const Boss &b = world.boss;
 	if (!world.is_boss_stage() || (world.phase >= Phase::BONUS)) {
+		return;
+	}
+	if (world.scene_id() == 1) {
+		draw_yuugenmagan(world);
+		return;
+	}
+	if (world.scene_id() == 2) {
+		draw_mima(world);
+		return;
+	}
+	if (world.scene_id() == 3) {
+		draw_elis(world);
+		return;
+	}
+	if (world.scene_id() == 4) {
+		draw_kikuri(world);
+		return;
+	}
+	if (world.scene_id() == 5) {
+		draw_sariel(world);
+		return;
+	}
+	if (world.scene_id() == 6) {
+		draw_konngara(world);
 		return;
 	}
 	const bool defeated = (world.phase == Phase::DEFEATED);
@@ -281,18 +1012,94 @@ void StageArt::draw_boss(const World &world) {
 		EFFECT_GLOW, b.center_x(), b.center_y(), 190, 190,
 		rgba(0x5060E0, ((limit(alpha, 255) * (90 + int(40 * pulse(frame, 90)))) / 255))
 	);
-	const Sheet sheet = boss_sheet(b.form);
-	draw.sprite(sheet, b.left, b.top, b.cel, alpha);
+	Sheet sheet = Sheet::SCENE_0;
+	int cel = 0;
+	switch (world.scene_id()) {
+	case 0:
+		sheet = singyoku_sheet(world.singyoku.form);
+		cel = world.singyoku.cel;
+		break;
+	default:
+		draw.still();
+		return;
+	}
+	draw.sprite(sheet, b.left, b.top, cel, alpha);
 	if (defeated) {
-		draw.silhouette(sheet, b.left, b.top, b.cel, rgba(WHITE, (world.phase_frame * 3)));
+		draw.silhouette(sheet, b.left, b.top, cel, rgba(WHITE, (world.phase_frame * 3)));
 	} else if (b.invincible) {
 		constexpr int FLASH_FRAMES = 14;
 		draw.silhouette(
-			sheet, b.left, b.top, b.cel,
+			sheet, b.left, b.top, cel,
 			rgba(WHITE, (((FLASH_FRAMES - b.hit_frame) * 230) / FLASH_FRAMES))
 		);
 	}
 	draw.still();
+}
+
+void StageArt::draw_pillars(const World &world) {
+	if (!world.is_boss_stage() || (world.scene_id() != 2) || (world.phase >= Phase::BONUS)) {
+		return;
+	}
+	const Mima &m = world.mima;
+	if ((m.phase != 3) || (m.pattern != 0)) {
+		return;
+	}
+	for (int i = 0; i < Mima::PILLARS; i++) {
+		const int t = m.pillar_time[i];
+		if ((t <= 16) || (t > 32)) {
+			continue;
+		}
+		const float px = float(m.pillar_x[i]);
+		const float h = float(16 * (34 - t));
+		const float top = (PLAYFIELD_BOTTOM - h);
+		draw_line(draw, px, PLAYFIELD_BOTTOM, px, top, 42, rgba(CRIMSON, 170), true);
+		draw_line(draw, px, PLAYFIELD_BOTTOM, px, top, 24, rgba(0xFF4060, 240), false);
+		draw_line(draw, px, PLAYFIELD_BOTTOM, px, top, 12, rgba(WHITE, 255), false);
+	}
+}
+
+void StageArt::draw_missiles(const World &world) {
+	const bool moves = (world.phase == Phase::PLAYING);
+	for (const auto &m : world.missiles) {
+		if (m.state == Missile::State::FREE) {
+			continue;
+		}
+		const int x = to_pixel(m.left);
+		const int y = to_pixel(m.top);
+		if (moves) {
+			draw.moving((m.left - m.left_before), (m.top - m.top_before));
+		}
+		if (m.state == Missile::State::MOVING) {
+			const uint8_t angle = angle_towards(0, 0, m.vx, m.vy);
+			const int cel = (angle >> 6);
+			const int quarter = (((angle >> 4) & 3) + 1);
+			draw.light(EFFECT_GLOW, (x + 8), (y + 8), 34, 34, rgba(0xFF8040, 170));
+			draw.sprite(Sheet::MISSILES, x, y, cel, 255, quarter);
+		} else {
+			const int quarter = ((m.hit_frame < 2) ? (m.hit_frame + 1) : 2);
+			draw.light(EFFECT_GLOW, (x + 8), (y + 8), 44, 44, rgba(GOLD, 220));
+			draw.sprite(Sheet::MISSILES, x, y, 4, 255, quarter);
+		}
+		draw.still();
+	}
+}
+
+void StageArt::draw_lasers(const World &world) {
+	for (const auto &l : world.lasers) {
+		if (!l.alive) {
+			continue;
+		}
+		const float x1 = (float(l.start_x) / 256.0f);
+		const float y1 = (float(l.start_y) / 256.0f);
+		const float x2 = (float(l.end_x) / 256.0f);
+		const float y2 = (float(l.end_y) / 256.0f);
+		const float w = float(l.width ? l.width : 4);
+		const uint32_t outer = ((l.color == 10) ? 0xFF5080 : 0x60A0FF);
+		const uint32_t mid = ((l.color == 10) ? 0xFFB0C8 : 0xC0D8FF);
+		draw_line(draw, x1, y1, x2, y2, (w * 4.0f), rgba(outer, 140), true);
+		draw_line(draw, x1, y1, x2, y2, (w * 1.8f), rgba(mid, 235), false);
+		draw_line(draw, x1, y1, x2, y2, w, rgba(WHITE, 255), false);
+	}
 }
 
 void StageArt::draw_items(const World &world) {
@@ -500,6 +1307,7 @@ void StageArt::update(const World &world) {
 		const int dark = ((n < 20) ? (n * 7) : ((Bomb::FRAMES - n) * 7));
 		draw.veil(rgba(NIGHT, limit(dark, 140)));
 	}
+	draw_particles(world);
 	draw_boss(world);
 	effects.update(draw);
 	draw_items(world);
@@ -508,6 +1316,14 @@ void StageArt::update(const World &world) {
 		draw_player(world);
 		draw_orb(world);
 	}
+	draw_pillars(world);
+	draw_kikuri_hazards(world);
+	draw_konngara_hazards(world);
+	draw_yuugenmagan_hazards(world);
+	draw_elis_hazards(world);
+	draw_sariel_hazards(world);
+	draw_missiles(world);
+	draw_lasers(world);
 	draw_pellets(world);
 	draw_bomb_signs(world);
 	// Every scene and the boss begin in the dark.

@@ -131,6 +131,31 @@ class ImageTest(unittest.TestCase):
         sprite, = images.read_grc(header + b"\x80")
         self.assertEqual(sprite.pixels, bytes([7]) + bytes([15]) * 7)
 
+    def test_grz_decode_and_damaged(self):
+        # Single put (byte 0: color 1 across first pixel), skip run of 2 (+1 = 3 bytes skipped: 1..3),
+        # put run of 1 (+1 = 2 bytes put: 4..5), then skip rest of screen.
+        rle = bytearray([0, 1, 2, 1, 1, 1, 0])
+        remaining = 32000 - 6
+        while remaining > 0:
+            step = min(255, remaining - 1) if remaining > 1 else 0
+            rle.extend([1, step, 1] if step else [1, 0])
+            remaining -= (step + 1)
+        # 3 put groups of 4 planar bytes (B, R, G, E)
+        planar = bytes([0x80, 0x00, 0x00, 0x00]) + bytes([0x00, 0xFF, 0x00, 0x00]) + bytes([0x00, 0x00, 0xFF, 0x00])
+        grx_hdr = b"HGRX" + bytes([1, 0, 0, 0]) + struct.pack("<HH4x", len(rle), len(planar)) + bytes(48)
+        grz_hdr = b"HGRZ" + bytes([1, 0, 0, 0]) + struct.pack("<16iI20x", 96, *([0] * 15), 96 + 64 + len(rle) + len(planar))
+        data = grz_hdr + grx_hdr + bytes(rle) + planar
+        base = images.Picture(640, 400, bytes([9]) * (640 * 400), [(0, 0, 0)] * 16)
+        pic, = images.read_grz(data, base=base)
+        self.assertEqual(pic.pixels[:8], bytes([1, 0, 0, 0, 0, 0, 0, 0]))
+        self.assertEqual(pic.pixels[8:32], bytes([9]) * 24)
+        self.assertEqual(pic.pixels[32:40], bytes([2]) * 8)
+        self.assertEqual(pic.pixels[40:48], bytes([4]) * 8)
+        self.assertEqual(pic.pixels[48:56], bytes([9]) * 8)
+        for bad in (b"", b"NOPE" + data[4:], data[:-1], grz_hdr + b"NOPE" + grx_hdr[4:] + bytes(rle) + planar):
+            with self.assertRaises(ConvertError):
+                images.read_grz(bad)
+
 
 class PackTest(unittest.TestCase):
     def test_swizzle_order(self):
@@ -141,9 +166,28 @@ class PackTest(unittest.TestCase):
 
     def test_layout(self):
         data = pack.build({"one": b"abc", "two": b"d" * 65})
-        name, offset, size = struct.unpack_from("<16sII", data, 16 + 24)
-        self.assertEqual((name.rstrip(b"\0"), offset % 64, size), (b"two", 0, 65))
+        magic, version, count = struct.unpack_from("<8sII", data, 0)
+        self.assertEqual((magic, version, count), (pack.MAGIC, 2, 2))
+        name, offset, size, group = struct.unpack_from("<16sIII", data, 16 + 28)
+        self.assertEqual((name.rstrip(b"\0"), offset % 64, size, group), (b"two", 0, 65, 0))
         self.assertEqual(data[offset:offset + size], b"d" * 65)
+
+    def test_groups(self):
+        data = pack.build(
+            {"res": b"r"},
+            [
+                (pack.GROUP_TITLE, {"song.title": b"t" * 10}),
+                (pack.GROUP_SCENE_0, {"scene0": b"s0", "song0.stage": b"m0"}),
+            ],
+        )
+        entries = [struct.unpack_from("<16sIII", data, 16 + 28 * i) for i in range(4)]
+        summary = [(n.rstrip(b"\0").decode(), g, data[o:o + s]) for n, o, s, g in entries]
+        self.assertEqual(summary, [
+            ("res", pack.GROUP_RESIDENT, b"r"),
+            ("song.title", pack.GROUP_TITLE, b"t" * 10),
+            ("scene0", pack.GROUP_SCENE_0, b"s0"),
+            ("song0.stage", pack.GROUP_SCENE_0, b"m0"),
+        ])
 
     def test_picture_pieces(self):
         pixels = bytes(x * 16 // 640 for _ in range(400) for x in range(640))
@@ -312,6 +356,32 @@ class SoundTest(unittest.TestCase):
         high = [round(5000 * math.sin(i / 9)) for i in range(20000)]
         parts = [high, low, high] + [None] * 7
         self.assertEqual(sound.places(parts)[1], -0.05)
+
+    def test_ending_text_extract_and_damaged(self):
+        from th01convert import ending
+        buf = bytearray(0x14060)
+        def put(offset, text):
+            raw = text.encode("latin-1") + b"\x00"
+            buf[offset:offset + len(raw)] = raw
+        for gi, grp in enumerate(ending._TITLE_OFFSETS):
+            for li, off in enumerate(grp):
+                put(off, f"Title{gi}_{li}")
+        for idx, off in enumerate(ending._STRING_OFFSETS):
+            label = "Gatekeeper 'SinGyoku'" if idx == 10 else (
+                "Astral Knight 'Konngara'" if idx == 16 else f"Str{idx}"
+            )
+            put(off, label)
+        for idx, off in enumerate(ending._SCENE_OFFSETS):
+            put(off, f"Scene{idx}  \x81i1-5\x81j %3lu")
+        for idx, off in enumerate(ending._TOTAL_OFFSETS):
+            put(off, f"Total{idx}  \x81@ %5lu")
+        packed = ending.read_ending_text(bytes(buf))
+        self.assertEqual(len(packed), ending.ENTRY_SIZE)
+        self.assertEqual(packed[:32].rstrip(b"\0"), b"Title0_0")
+        self.assertIn(b"Konngara", packed[34 * 32:35 * 32])
+        self.assertEqual(packed[36 * 32:37 * 32].rstrip(b"\0"), b"Scene0")
+        with self.assertRaises(ConvertError):
+            ending.read_ending_text(bytes(16))
 
 
 if __name__ == "__main__":

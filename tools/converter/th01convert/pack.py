@@ -3,7 +3,7 @@
 All numbers are little-endian. The layout must match port/src/data_file.cpp.
 
   header    8s magic "TH01PACK", u32 version, u32 entry count
-  entries   16s name, u32 offset, u32 size       (offsets are multiples of 64)
+  entries   16s name, u32 offset, u32 size, u32 group   (offsets are multiples of 64)
 
 A picture entry holds:
   u16 width, u16 height, 60 bytes of padding
@@ -23,8 +23,9 @@ A scene entry holds 5 stages, each with two grids of 10 rows with 20 tiles:
   cards: how often each must be flipped, or 0 for no card
   obstacles: the numbers of the original, or 0 for none
 
-The songs of the scenes, "song0.stage", "song0.boss" and so on, follow all other
-entries, scene by scene. The PSP program only keeps those of one scene in memory.
+Entries are grouped so the PSP program keeps group 0 (resident) in memory and loads
+one other group at a time into a single shared buffer (title, one scene, or one ending).
+Group 0 entries come first, and each other group occupies one contiguous region.
 
 A song or sound effect holds:
   u32 samples per second, u32 sample count
@@ -39,8 +40,13 @@ from . import ConvertError
 from .images import TRANSPARENT, Picture, sheet
 
 MAGIC = b"TH01PACK"
-VERSION = 1
+VERSION = 2
 ALIGNMENT = 64
+GROUP_RESIDENT = 0
+GROUP_TITLE = 1
+GROUP_SCENE_0 = 10
+GROUP_ENDING_JIGOKU = 20
+GROUP_ENDING_MAKAI = 21
 SCREEN_W, SCREEN_H = 640, 400
 PIECE_W = 352
 SHEET_W = 256
@@ -107,17 +113,33 @@ def scene_entry(stages):
     return b"".join(stage.cards + stage.obstacles for stage in stages)
 
 
-def build(entries):
+def build(entries, groups=None):
+    """Packs entries into TH01.DAT v2.
+
+    Either pass a flat dict (all assigned to GROUP_RESIDENT), or pass entries={}
+    and groups=[(group_id, {name: bytes}), ...] (or a dict mapping group_id -> dict).
+    Resident entries are placed first; each non-resident group is kept contiguous.
+    """
     def aligned(size):
         return -(-size // ALIGNMENT) * ALIGNMENT
 
-    offset = aligned(16 + 24 * len(entries))
-    table = bytearray(struct.pack("<8sII", MAGIC, VERSION, len(entries)))
+    items = []
+    if groups is None:
+        items.extend((GROUP_RESIDENT, name, data) for name, data in entries.items())
+    else:
+        group_list = groups.items() if isinstance(groups, dict) else groups
+        if entries:
+            items.extend((GROUP_RESIDENT, name, data) for name, data in entries.items())
+        for group_id, mapping in group_list:
+            items.extend((group_id, name, data) for name, data in mapping.items())
+
+    offset = aligned(16 + 28 * len(items))
+    table = bytearray(struct.pack("<8sII", MAGIC, VERSION, len(items)))
     body = bytearray()
-    for name, data in entries.items():
+    for group_id, name, data in items:
         encoded = name.encode("ascii")
         if len(encoded) > 15:
             raise ConvertError(f"Entry name too long: {name}")
-        table += struct.pack("<16sII", encoded, offset + len(body), len(data))
+        table += struct.pack("<16sIII", encoded, offset + len(body), len(data), group_id)
         body += data.ljust(aligned(len(data)), b"\0")
     return bytes(table).ljust(offset, b"\0") + bytes(body)

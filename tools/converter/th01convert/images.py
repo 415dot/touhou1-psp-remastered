@@ -238,6 +238,96 @@ def read_grc(data):
     return sprites
 
 
+def composite_colorkey(base, overlay, key=15):
+    """Overlays [overlay] onto [base], skipping pixels equal to [key]."""
+    if (base.width, base.height) != (overlay.width, overlay.height):
+        raise ConvertError("Pictures to composite have different sizes.")
+    out = bytearray(base.pixels)
+    for i, px in enumerate(overlay.pixels):
+        if px != key:
+            out[i] = px
+    return Picture(base.width, base.height, out, base.palette)
+
+
+def read_grz(data, base=None):
+    """Decodes every 640x400 image inside an HGRZ pack (stream 0).
+
+    Skipped runs leave pixels from [base] (if given) or color 0 untouched.
+    """
+    PLANE_BYTES = 640 * 400 // 8
+    if len(data) < 96 or data[:4] != b"HGRZ":
+        raise ConvertError("Not a GRZ image pack.")
+    count = data[4]
+    if count < 1 or count > 16:
+        raise ConvertError("Invalid GRZ image count.")
+    if base is not None and (base.width, base.height) != (640, 400):
+        raise ConvertError("Expected a 640x400 base picture for GRZ.")
+    offsets = struct.unpack_from("<16i", data, 8)
+    pictures = []
+    for index in range(count):
+        offset = offsets[index]
+        if offset < 0 or offset + 64 > len(data):
+            raise ConvertError(f"GRZ image {index} offset is out of bounds.")
+        if data[offset:offset + 4] != b"HGRX":
+            raise ConvertError(f"GRZ image {index} is missing its HGRX header.")
+        stream_count = data[offset + 4]
+        rle_size, planar_size = struct.unpack_from("<HH", data, offset + 8)
+        if stream_count < 1:
+            raise ConvertError(f"GRZ image {index} has no pixel streams.")
+        palette = read_rgb(data[offset + 16:offset + 64])
+        rle_start = offset + 64
+        rle_end = rle_start + rle_size
+        planar_end = rle_end + stream_count * planar_size
+        if planar_end > len(data):
+            raise ConvertError(f"GRZ image {index} is cut short.")
+        rle = data[rle_start:rle_end]
+        planar = data[rle_end:rle_end + planar_size]
+        pixels = bytearray(base.pixels) if base is not None else bytearray(640 * 400)
+        vo = rp = pp = 0
+
+        def put_group(pos, ppos):
+            if pos >= PLANE_BYTES:
+                return ppos
+            if ppos + 4 > planar_size:
+                raise ConvertError(f"GRZ image {index} planar stream cut short.")
+            b, r, g, e = planar[ppos:ppos + 4]
+            base_px = pos * 8
+            for bit in range(8):
+                shift = 7 - bit
+                pixels[base_px + bit] = (
+                    ((b >> shift) & 1)
+                    | (((r >> shift) & 1) << 1)
+                    | (((g >> shift) & 1) << 2)
+                    | (((e >> shift) & 1) << 3)
+                )
+            return ppos + 4
+
+        while vo < PLANE_BYTES:
+            if rp >= rle_size:
+                raise ConvertError(f"GRZ image {index} RLE stream cut short.")
+            cmd = rle[rp]
+            rp += 1
+            if cmd == 1:
+                if rp >= rle_size:
+                    raise ConvertError(f"GRZ image {index} RLE stream cut short.")
+                runs = rle[rp]
+                rp += 1
+                if runs:
+                    if rp >= rle_size:
+                        raise ConvertError(f"GRZ image {index} RLE stream cut short.")
+                    cmd = rle[rp]
+                    rp += 1
+                    for _ in range(runs):
+                        if cmd == 0:
+                            pp = put_group(vo, pp)
+                        vo += 1
+            if cmd == 0:
+                pp = put_group(vo, pp)
+            vo += 1
+        pictures.append(Picture(640, 400, bytes(pixels), palette))
+    return pictures
+
+
 def sheet(pictures, columns):
     """Lays equally sized pictures out in a grid."""
     width, height = pictures[0].width, pictures[0].height

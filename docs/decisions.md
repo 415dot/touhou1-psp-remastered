@@ -12,7 +12,7 @@ From there both projects go their own way: a fix in common code has to be copied
 | Full pictures | Title, endings, game over: 75%, full width. 640x400 becomes 480x300, so 28 lines are trimmed. The position is chosen for each picture so that no face or logo is cut |
 | Controls | D-pad or stick moves, Circle shoots, Cross swings (with a direction: slides), Triangle bombs, Start pauses. The original's combo moves stay |
 | Easier rules | Hit areas about two thirds of the original. A bomb within 8 frames after a hit cancels the death |
-| Hit areas in numbers | Pellets: 11x16 pixels of the original's 17x24, in a slide 11x11 of 17x16. Not changed: the orb, and SinGyoku's slam |
+| Hit areas in numbers | Pellets: 11x16 pixels of the original's 17x24, in a slide 11x11 of 17x16. Missiles: 21x26 of 31x39. Lasers: 14x16 of 20x23. Mima's pillars: 31 wide of 47. Kikuri's tear ripples: 11/33/55 wide of 17/49/81. Konngara's snakes: 15x15 standing of 23x23, 15x9 sliding of 23x13. YuugenMagan's lines: 20 wide of 30; downward eye lasers: 10 wide of 16 (east eye quirk 26 of 40). Elis's safety circle: 128px radius on both sides, matching the drawn circle, instead of the original's 128 left / 104 right. Sariel's birds: 10x26 of 15x39; detonating snowflake: 63 wide of 95; swaying leaves: 15x15 of 23x23. Not changed: the orb, and SinGyoku's slam |
 | Not made easier | The orb is as deadly as in the original. There is no slow movement |
 | Menus | Touhou 2 port's style with Touhou 1's art and colours |
 | Resume | The game saves when a stage begins, and the title menu gets a Resume line. Loading uses the save up |

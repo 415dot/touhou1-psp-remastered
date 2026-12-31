@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "clip.hpp"
+#include "game/ending_text.hpp"
 #include "game/stage_data.hpp"
 
 // Reads TH01.DAT, which tools/converter makes from the player's own game.
@@ -38,13 +39,31 @@ static_assert(sizeof(Sheet) == 64);
 
 enum class Status { OK, MISSING, DAMAGED };
 
-// Loads everything but the songs of the scenes into memory.
+// Which part of TH01.DAT stays in memory at once: RESIDENT always stays;
+// one other group shares the group buffer (title, one scene, or one ending).
+enum class Group : uint32_t {
+	RESIDENT = 0,
+	TITLE = 1,
+	SCENE_0 = 10,
+	ENDING_JIGOKU = 20,
+	ENDING_MAKAI = 21,
+};
+
+constexpr Group scene_group(int scene) {
+	return static_cast<Group>(static_cast<uint32_t>(Group::SCENE_0) + scene);
+}
+
+// Loads the resident group into memory and allocates the buffer for the largest
+// other group. Call load_group() before reading non-resident entries.
 Status load(const char *path);
 
-// Loads "song<scene>.stage" and "song<scene>.boss" and forgets those of the
-// scene before, so nothing may be playing one of them. This takes a second or
-// two from a Memory Stick, unless they are in memory already.
-bool load_songs(int scene);
+// Loads [group] into the shared group buffer and forgets the previous group.
+// Nothing may be playing or drawing from the previous group.
+bool load_group(Group group);
+
+// Resident bytes kept in memory, and resident + largest group buffer.
+uint32_t resident_size();
+uint32_t peak_size();
 
 // These return nullptr if the loaded file has no such entry.
 const Picture *picture(const char *name);
@@ -53,5 +72,8 @@ const clip::Clip *clip(const char *name);
 
 // The five stages of a scene, counted from 0.
 const SceneData *scene(int number);
+
+// Captions and verdict titles read from FUUIN.EXE (loaded with ending groups).
+const EndingText *ending_text();
 
 }

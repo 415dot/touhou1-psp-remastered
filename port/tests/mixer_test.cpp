@@ -122,15 +122,45 @@ int main(int argc, char **argv) {
 			const clip::Clip *real = data_file::clip(name);
 			check(real && (real->loop_start > 0) && (real->channels == 2), name);
 		};
+		check(data_file::load_group(data_file::Group::TITLE), "title group");
 		check_song("song.title");
 		check(!data_file::clip("song0.stage"), "songs of a scene wait on disk");
-		check(data_file::load_songs(0), "songs of a scene");
+		check(data_file::load_group(data_file::scene_group(0)), "scene 0 group");
 		check_song("song0.stage");
 		check_song("song0.boss");
+		check(data_file::load_group(data_file::scene_group(1)), "scene 1 group");
+		check_song("song1.stage");
+		check_song("song1.boss");
+		check(data_file::load_group(data_file::scene_group(2)), "scene 2 group");
+		check_song("song2.stage");
+		check_song("song2.boss");
+		check(data_file::load_group(data_file::scene_group(3)), "scene 3 group");
+		check_song("song3.stage");
+		check_song("song3.boss");
+		check(data_file::load_group(data_file::scene_group(4)), "scene 4 group");
+		check_song("song4.stage");
+		check_song("song4.boss");
+		check(data_file::load_group(data_file::scene_group(5)), "scene 5 group");
+		check_song("song5.stage");
+		check_song("song5.boss");
+		check_song("song5.boss2");
+		check(data_file::load_group(data_file::scene_group(6)), "scene 6 group");
+		check_song("song6.stage");
+		check_song("song6.boss");
+		check(data_file::load_group(data_file::Group::ENDING_JIGOKU), "ending jigoku group");
+		check_song("end.iris");
+		check_song("end.clear");
+		check(data_file::load_group(data_file::Group::ENDING_MAKAI), "ending makai group");
+		check_song("end.iris");
+		check_song("end.clear");
 		for (int i = 1; i <= 17; i++) {
 			char name[24];
 			std::snprintf(name, sizeof(name), "effect%d", i);
-			check(data_file::clip(name) != nullptr, name);
+			const clip::Clip *effect = data_file::clip(name);
+			check(effect != nullptr, name);
+			if (i == 6) {
+				check(effect && (effect->samples > 1000), "effect6 is not silent");
+			}
 		}
 	}
 	std::printf("mixer: %s\n", failures ? "FAILED" : "ok");

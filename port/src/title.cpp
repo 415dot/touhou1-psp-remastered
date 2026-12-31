@@ -178,9 +178,16 @@ void Title::draw_main() const {
 	if (!ranks && (selection == RESUME)) {
 		const Progress &p = saved.resume;
 		char line[48];
-		std::snprintf(
-			line, sizeof(line), "Stage %d, %s", int(p.stage + 1), hud::rank_name(p.rank)
-		);
+		if (p.route != Route::NONE) {
+			std::snprintf(
+				line, sizeof(line), "Stage %d (%s), %s",
+				int(p.stage + 1), hud::route_name(p.route), hud::rank_name(p.rank)
+			);
+		} else {
+			std::snprintf(
+				line, sizeof(line), "Stage %d, %s", int(p.stage + 1), hud::rank_name(p.rank)
+			);
+		}
 		paint::outlined(
 			FONT_SMALL, (layout::SCREEN_W - 24), 256, hud::rank_color(p.rank), line,
 			Align::RIGHT
@@ -216,10 +223,18 @@ void Title::draw_scores() const {
 			FONT_MEDIUM, 176, y, (fresh ? paint::YELLOW : paint::WHITE),
 			s.score
 		);
-		std::snprintf(
-			line, sizeof(line), (s.cleared ? "Cleared Stage %d" : "Fell in Stage %d"),
-			(s.stage + 1)
-		);
+		if (Route(s.route) != Route::NONE) {
+			std::snprintf(
+				line, sizeof(line),
+				(s.cleared ? "Cleared Stage %d (%s)" : "Fell in Stage %d (%s)"),
+				(s.stage + 1), hud::route_name(Route(s.route))
+			);
+		} else {
+			std::snprintf(
+				line, sizeof(line), (s.cleared ? "Cleared Stage %d" : "Fell in Stage %d"),
+				(s.stage + 1)
+			);
+		}
 		paint::outlined(
 			FONT_SMALL, 214, (y + 3), (s.cleared ? 0xFF90E8A0 : paint::DIM), line
 		);

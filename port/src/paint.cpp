@@ -313,3 +313,32 @@ void paint::picture(
 	}
 	sceGuDisable(GU_TEXTURE_2D);
 }
+
+void paint::picture_quarter(
+	const data_file::Picture &picture, int quarter, float x, float y, float scale
+) {
+	struct PictureVertex { float u, v; float x, y, z; };
+	constexpr float HALF_W = 320;
+	constexpr float HALF_H = 200;
+	const int piece = (quarter & 1);
+	const float u0 = (piece ? (data_file::PIECE_W - HALF_W) : 0);
+	const float v0 = ((quarter & 2) ? HALF_H : 0);
+	auto *v = vertices<PictureVertex>(2);
+	v[0] = { u0, v0, x, y, 0 };
+	v[1] = {
+		(u0 + HALF_W), (v0 + HALF_H),
+		(x + (HALF_W * scale)), (y + (HALF_H * scale)), 0
+	};
+	sceGuEnable(GU_TEXTURE_2D);
+	sceGuClutMode(GU_PSM_8888, 0, 0xFF, 0);
+	sceGuClutLoad((16 / 8), picture.palette);
+	sceGuTexMode(GU_PSM_T4, 0, 0, GU_TRUE);
+	sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+	sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+	sceGuTexImage(0, 512, 512, data_file::PIECE_W, picture.pieces[piece]);
+	sceGuDrawArray(
+		GU_SPRITES,
+		(GU_TEXTURE_32BITF | GU_VERTEX_32BITF | GU_TRANSFORM_2D), 2, nullptr, v
+	);
+	sceGuDisable(GU_TEXTURE_2D);
+}

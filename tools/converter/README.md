@@ -20,11 +20,13 @@ The first path can be the `.hdi` file or the `.zip` it came in. Add `--previews 
 | `.grp` | Pictures | Done |
 | `.ptn`, `.bos`, `.grc` | Sprites | Done |
 | `stage?.dat` | Cards and obstacles, 5 stages per file | Done |
-| `.MDT`, `ZIGOKU.MDE` | Music and sound effects | Title, Stages 1 to 5, all 17 effects |
-| `.grz`, `.grf`, `touhou.dat` | Konngara's pictures, bar art, font | Not read yet |
+| `.MDT`, `ZIGOKU.MDE` | Music and sound effects | All songs of the stages, bosses and endings, all 17 effects |
+| `.grz` | Konngara's pictures | Done |
+| `FUUIN.EXE` | Texts of the endings | Done |
+| `.grf`, `touhou.dat` | Bar art, font | Not read, and not needed |
 
-`TH01.DAT` holds the menu pictures and everything Stages 1 to 5 need. `pack.py` describes its layout. Converting takes
-about half a minute on a fast PC, most of it for the music.
+`TH01.DAT` holds the menu pictures and everything the stages and endings need, about 100 MB. `pack.py` describes its layout.
+A file made for an earlier version doesn't work any more. Converting takes about two minutes on a fast PC, most of it for the music.
 
 ## How the music is made
 
@@ -49,7 +51,8 @@ checks it against all FM notes, and stops when it is wrong. Lengths in seconds o
 | `ST4` | 59.815 | `IRIS` | 51.951 | `ZIPANGU` | 74.437 |
 | | | `KAMI`, `KAMI2` | 62.972 | | |
 
-Sound effect 6 is silent. It never sets its volume, so in the original it is as loud as whatever played before it.
+Sound effect 6 never sets its volume, so in the original it is as loud as whatever played before it. The converter plays
+effect 1 first.
 Five of the six bosses after SinGyoku use it, all but YuugenMagan.
 
 Run the converter again whenever the PSP program says the file is from another version.

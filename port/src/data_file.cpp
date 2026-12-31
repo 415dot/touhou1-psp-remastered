@@ -11,7 +11,7 @@
 
 namespace {
 
-constexpr uint32_t VERSION = 1;
+constexpr uint32_t VERSION = 2;
 constexpr uint32_t ALIGNMENT = 64;
 constexpr uint32_t ENTRIES_MAX = 1024;
 
@@ -25,10 +25,12 @@ struct Entry {
 	char name[16];
 	uint32_t offset;
 	uint32_t size;
+	uint32_t group;
 };
 
-// Everything apart from the songs of the scenes stays in memory. A PSP-1000
-// has no room for all songs, so there is one more block for those of one scene.
+// Group 0 stays in memory. Every other group (title, one scene, or one ending)
+// shares a single buffer sized to the largest non-resident group so a PSP-1000
+// never holds more than resident + one group at a time.
 uint8_t *data = nullptr;
 uint32_t data_size = 0;
 char file_path[256];
@@ -44,9 +46,10 @@ struct Range {
 	}
 };
 
-uint8_t *songs = nullptr;
-uint32_t songs_capacity = 0;
-Range songs_loaded;
+uint8_t *group_buf = nullptr;
+uint32_t group_capacity = 0;
+Range group_loaded;
+uint32_t group_id = 0;
 
 const Header &header() {
 	return *reinterpret_cast<const Header *>(data);
@@ -56,19 +59,11 @@ const Entry *entries() {
 	return reinterpret_cast<const Entry *>(data + sizeof(Header));
 }
 
-// Returns the scene that a song belongs to, or -1.
-int scene_of(const Entry &e) {
-	const bool song = (
-		!std::strncmp(e.name, "song", 4) && (e.name[4] >= '0') && (e.name[4] <= '9')
-	);
-	return (song ? (e.name[4] - '0') : -1);
-}
-
-Range songs_of(const Entry *entries, uint32_t count, int scene) {
+Range range_of(const Entry *entries, uint32_t count, uint32_t group) {
 	Range range;
 	for (uint32_t i = 0; i < count; i++) {
 		const Entry &e = entries[i];
-		if (scene_of(e) == scene) {
+		if (e.group == group) {
 			range.start = ((e.offset < range.start) ? e.offset : range.start);
 			const uint32_t end = (e.offset + e.size);
 			range.end = ((end > range.end) ? end : range.end);
@@ -85,42 +80,68 @@ bool valid_header(const Header &h, uint32_t file_size) {
 	);
 }
 
-// Finds out how much of the file stays in memory. Returns 0 for a bad table.
+// Finds out how much of the file stays in memory and checks that resident entries
+// come before non-resident groups and each non-resident group is contiguous.
 uint32_t base_size_of(const Entry *entries, uint32_t count, uint32_t file_size) {
 	uint32_t base = file_size;
+	const uint32_t table_end = (sizeof(Header) + (count * sizeof(Entry)));
 	for (uint32_t i = 0; i < count; i++) {
 		const Entry &e = entries[i];
 		if (
-			(e.offset % ALIGNMENT) || (e.offset > file_size) ||
-			(e.size > (file_size - e.offset))
+			(e.offset % ALIGNMENT) || (e.offset < table_end) ||
+			(e.offset > file_size) || (e.size > (file_size - e.offset))
 		) {
 			return 0;
 		}
-		if ((scene_of(e) >= 0) && (e.offset < base)) {
+		if ((e.group != 0) && (e.offset < base)) {
 			base = e.offset;
 		}
 	}
 	for (uint32_t i = 0; i < count; i++) {
-		if ((scene_of(entries[i]) < 0) && ((entries[i].offset + entries[i].size) > base)) {
+		const Entry &e = entries[i];
+		if ((e.group == 0) && ((e.offset + e.size) > base)) {
 			return 0;
 		}
 	}
-	return ((base < (sizeof(Header) + (count * sizeof(Entry)))) ? 0 : base);
+	// Each non-resident group must occupy one range that no other entry enters.
+	for (uint32_t i = 0; i < count; i++) {
+		const uint32_t g = entries[i].group;
+		if (g == 0) {
+			continue;
+		}
+		const Range range = range_of(entries, count, g);
+		for (uint32_t j = 0; j < count; j++) {
+			const Entry &other = entries[j];
+			if (other.group == g) {
+				continue;
+			}
+			const uint32_t other_end = (other.offset + other.size);
+			if ((other.offset < range.end) && (other_end > range.start)) {
+				return 0;
+			}
+		}
+	}
+	return ((base < table_end) ? 0 : base);
 }
 
 const uint8_t *bytes(const Entry &e) {
-	if (scene_of(e) < 0) {
+	if (e.group == 0) {
 		return (data + e.offset);
 	}
-	return (songs_loaded.contains(e) ? (songs + (e.offset - songs_loaded.start)) : nullptr);
+	return (
+		((e.group == group_id) && group_loaded.contains(e))
+			? (group_buf + (e.offset - group_loaded.start))
+			: nullptr
+	);
 }
 
 void unload() {
 	std::free(data);
-	std::free(songs);
-	data = songs = nullptr;
-	data_size = songs_capacity = 0;
-	songs_loaded = {};
+	std::free(group_buf);
+	data = group_buf = nullptr;
+	data_size = group_capacity = 0;
+	group_loaded = {};
+	group_id = 0;
 }
 
 bool read_table(FILE *file, uint32_t file_size) {
@@ -134,9 +155,13 @@ bool read_table(FILE *file, uint32_t file_size) {
 	auto *table = static_cast<Entry *>(std::malloc((h.count + 1) * sizeof(Entry)));
 	if (table && (std::fread(table, sizeof(Entry), h.count, file) == h.count)) {
 		data_size = base_size_of(table, h.count, file_size);
-		for (int scene = 0; scene < 10; scene++) {
-			const uint32_t size = songs_of(table, h.count, scene).size();
-			songs_capacity = ((size > songs_capacity) ? size : songs_capacity);
+		if (data_size > 0) {
+			for (uint32_t i = 0; i < h.count; i++) {
+				if (table[i].group != 0) {
+					const uint32_t size = range_of(table, h.count, table[i].group).size();
+					group_capacity = ((size > group_capacity) ? size : group_capacity);
+				}
+			}
 		}
 	}
 	std::free(table);
@@ -146,8 +171,12 @@ bool read_table(FILE *file, uint32_t file_size) {
 const Entry *find(const char *name) {
 	if (data) {
 		for (uint32_t i = 0; i < header().count; i++) {
-			if (!std::strncmp(entries()[i].name, name, sizeof(Entry::name))) {
-				return &entries()[i];
+			const Entry &e = entries()[i];
+			if (
+				((e.group == 0) || (e.group == group_id)) &&
+				!std::strncmp(e.name, name, sizeof(Entry::name))
+			) {
+				return &e;
 			}
 		}
 	}
@@ -181,10 +210,10 @@ data_file::Status data_file::load(const char *path) {
 		complete = (data && (std::fread(data, 1, data_size, file) == data_size));
 	}
 	std::fclose(file);
-	if (complete && songs_capacity) {
+	if (complete && group_capacity) {
 		// Taken at once, before the memory is split up into small pieces.
-		songs = static_cast<uint8_t *>(memalign(ALIGNMENT, songs_capacity));
-		complete = (songs != nullptr);
+		group_buf = static_cast<uint8_t *>(memalign(ALIGNMENT, group_capacity));
+		complete = (group_buf != nullptr);
 	}
 	if (!complete) {
 		unload();
@@ -197,31 +226,45 @@ data_file::Status data_file::load(const char *path) {
 	return Status::OK;
 }
 
-bool data_file::load_songs(int scene) {
-	if (!data) {
+bool data_file::load_group(Group group) {
+	const uint32_t id = static_cast<uint32_t>(group);
+	if (!data || (id == 0)) {
+		return (data != nullptr);
+	}
+	const Range wanted = range_of(entries(), header().count, id);
+	if (wanted.empty() || !group_buf) {
 		return false;
 	}
-	const Range wanted = songs_of(entries(), header().count, scene);
-	if (wanted.empty()) {
-		return false;
-	}
-	if ((wanted.start == songs_loaded.start) && (wanted.end == songs_loaded.end)) {
+	if ((group_id == id) && (wanted.start == group_loaded.start) && (wanted.end == group_loaded.end)) {
 		return true;
 	}
-	songs_loaded = {};
+	group_loaded = {};
+	group_id = 0;
 	FILE *file = std::fopen(file_path, "rb");
 	if (!file) {
 		return false;
 	}
 	const bool complete = (
 		(std::fseek(file, wanted.start, SEEK_SET) == 0) &&
-		(std::fread(songs, 1, wanted.size(), file) == wanted.size())
+		(std::fread(group_buf, 1, wanted.size(), file) == wanted.size())
 	);
 	std::fclose(file);
 	if (complete) {
-		songs_loaded = wanted;
+		group_loaded = wanted;
+		group_id = id;
+#ifdef __psp__
+		sceKernelDcacheWritebackRange(group_buf, wanted.size());
+#endif
 	}
 	return complete;
+}
+
+uint32_t data_file::resident_size() {
+	return data_size;
+}
+
+uint32_t data_file::peak_size() {
+	return (data_size + group_capacity);
 }
 
 const data_file::Picture *data_file::picture(const char *name) {
@@ -233,7 +276,11 @@ const data_file::Sheet *data_file::sheet(const char *name) {
 	if (!e || (e->size < sizeof(Sheet))) {
 		return nullptr;
 	}
-	const auto *sheet = reinterpret_cast<const Sheet *>(bytes(*e));
+	const auto *found = bytes(*e);
+	if (!found) {
+		return nullptr;
+	}
+	const auto *sheet = reinterpret_cast<const Sheet *>(found);
 	if (
 		!sheet->cell_w || !sheet->cell_h || !sheet->count ||
 		(sheet->columns != (SHEET_W / sheet->cell_w))
@@ -252,12 +299,22 @@ const clip::Clip *data_file::clip(const char *name) {
 	if (!e || (e->size < sizeof(clip::Clip))) {
 		return nullptr;
 	}
-	const auto *found = reinterpret_cast<const clip::Clip *>(bytes(*e));
-	return ((found && clip::valid(*found, e->size)) ? found : nullptr);
+	const auto *found = bytes(*e);
+	if (!found) {
+		return nullptr;
+	}
+	return (clip::valid(*reinterpret_cast<const clip::Clip *>(found), e->size)
+		? reinterpret_cast<const clip::Clip *>(found)
+		: nullptr
+	);
 }
 
 const SceneData *data_file::scene(int number) {
 	char name[16];
 	std::snprintf(name, sizeof(name), "scene%d.stages", number);
 	return find_exact<SceneData>(name);
+}
+
+const EndingText *data_file::ending_text() {
+	return find_exact<EndingText>("end.text");
 }

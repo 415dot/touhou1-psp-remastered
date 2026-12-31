@@ -17,6 +17,13 @@ inline int cos256(uint8_t angle) { return sin256(angle + 64); }
 // A vector of the given length.
 Vector polar(uint8_t angle, int length);
 
+// The same for a length in pixels, rounded down to whole pixels on each axis.
+// The original moves missiles this way, so they don't fly in exact directions.
+inline Vector polar_pixels(uint8_t angle, int pixels) {
+	const Vector v = polar(angle, pixels);
+	return { to_subpixels(v.x), to_subpixels(v.y) };
+}
+
 uint8_t angle_towards(int from_x, int from_y, int to_x, int to_y);
 
 // The original's random numbers: a generator that fills a ring of 256 bytes,

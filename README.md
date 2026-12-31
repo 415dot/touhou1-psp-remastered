@@ -15,8 +15,8 @@ An unofficial fan port of **Touhou 1: The Highly Responsive to Prayers** (PC-98,
 </div>
 
 > [!WARNING]
-> **This port is not finished, and there is no download yet.** Stages 1 to 5 can be played. The routes to Jigoku and Makai
-> and the endings are being worked on.
+> **There is no download yet.** All 20 stages, both routes and all four endings can be played, but you have to build the
+> port yourself for now.
 
 > [!IMPORTANT]
 > **You need your own copy of the game.** The converter reads its PC-98 disk image (`.hdi`) and makes the data file for
@@ -53,18 +53,18 @@ Looking for the second game? See [Touhou 2 PSP Remastered](https://github.com/Ai
 
 | Part | State |
 | --- | --- |
-| Stages 1 to 5, SinGyoku | Playable |
+| Stages 1 to 5: SinGyoku | Playable |
 | Menus, high scores, settings, Resume | Done |
-| Jigoku: Mima, Kikuri, Konngara | In progress |
-| Makai: YuugenMagan, Elis, Sariel | Planned |
-| Endings | Planned |
+| Jigoku, Stages 6 to 20: Mima, Kikuri, Konngara | Playable |
+| Makai, Stages 6 to 20: YuugenMagan, Elis, Sariel | Playable |
+| Endings, two for each route | Playable |
 | Setup program for Windows, first release | Planned |
 
 ## Features
 
 - **60 fps** at the original's speed, and no emulator: the rules were rewritten in C++ for the PSP
 - **Full width:** the game fills the PSP's 480x272 screen without black borders at the sides, with a slim bar on top
-- **A bit easier than the original:** smaller hit areas for pellets, and a bomb right after a hit saves the life. The orb is as deadly as ever
+- **A bit easier than the original:** smaller hit areas for pellets and most other attacks, and a bomb right after a hit saves the life. The orb is as deadly as ever
 - **New effects around the original art:** glowing pellets, a health line for bosses, cards that turn smoothly
 - **The original's music** in stereo, made from the notes of your own copy
 - **Resume:** the game saves when a stage begins
@@ -86,15 +86,15 @@ Patterns and scoring stay as they were.
 
 | Device | Status |
 | --- | --- |
-| PSP-2000 | Stages 1 to 5 were run on the real console by 415. |
-| PSP-1000 | **Not tested yet.** It has half the memory |
-| PPSSPP | Passes automatic play tests of Stages 1 to 5 |
+| PSP-2000 | Build 11 was played on the real console by 415., without frame drops |
+| PSP-1000 | **Not tested yet.** It has half the memory, and the port needs most of it |
+| PPSSPP | Build 11 starts and draws correctly. The rules pass automatic runs of both routes on a PC |
 
 **Found a problem, or does it run slowly on your PSP?** Please
 [open an issue](https://github.com/Aischii/touhou1-psp-remastered/issues/new). Say which PSP model and firmware you have, and
 the stage where it happens. Reports from a PSP-1000 are very welcome.
 
-The port has not been compared side by side with the original, so small differences are possible.
+The rules were checked against ReC98, but the port has not been played side by side with the original, so small differences are possible.
 
 ## Try it now
 

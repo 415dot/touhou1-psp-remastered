@@ -19,7 +19,7 @@ struct Score {
 	uint8_t continues;
 	uint8_t cleared; // the stage below
 	uint8_t stage; // the last one, from 0
-	uint8_t padding;
+	uint8_t route; // Route cast to uint8_t
 };
 
 enum class EffectLevel : uint8_t { AUTOMATIC, FULL, REDUCED };

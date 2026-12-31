@@ -28,6 +28,10 @@ _Avoid_: HUD, status bar
 Five stages that belong together. The last one is a boss.
 _Avoid_: World, chapter
 
+**Route**:
+The branch chosen after Stage 5: Makai or Jigoku. Each holds three Scenes (Stages 6 to 20).
+_Avoid_: Path, branch, side
+
 **Orb**:
 The ball that flips cards, hurts bosses and kills Reimu.
 _Avoid_: Ball, Yin-Yang
@@ -43,6 +47,14 @@ _Avoid_: Gimmick, stage object
 **Pellet**:
 A small white enemy bullet.
 _Avoid_: Bullet
+
+**Missile**:
+A straight-flying projectile that bursts when it hits an edge of the Playfield.
+_Avoid_: Rocket, bomb
+
+**Laser**:
+A growing ray that detaches from its origin and travels across the Playfield.
+_Avoid_: Beam
 
 **Swing**, **Slide**, **Special**:
 Reimu's moves with the rod while standing, with a direction, and in a combo after a Slide.

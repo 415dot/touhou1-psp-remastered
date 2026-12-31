@@ -7,6 +7,7 @@
 
 #include "assets.hpp"
 #include "game/maths.hpp"
+#include "game/stage_art.hpp"
 #include "layout.hpp"
 #include "paint.hpp"
 
@@ -158,22 +159,50 @@ void draw_effects(const DrawCommand *command, int count, const Place &place) {
 
 bool StageView::init() {
 	static constexpr const char *NAMES[] = {
-		"stage", "player", "player.48x48", "player.48x32", "singyoku",
-		"singyoku.flash", "singyoku.form", "bomb.signs"
+		"stage", "player", "player.48x48", "player.48x32", "bomb.signs", "missiles"
 	};
-	static_assert((sizeof(NAMES) / sizeof(NAMES[0])) == int(SpriteSheet::COUNT));
-	for (int i = 0; i < int(SpriteSheet::COUNT); i++) {
+	constexpr int RESIDENT = int(sizeof(NAMES) / sizeof(NAMES[0]));
+	static_assert(RESIDENT == int(SpriteSheet::SCENE_0));
+	for (int i = 0; i < RESIDENT; i++) {
 		sheets[i] = data_file::sheet(NAMES[i]);
 		if (!sheets[i]) {
 			return false;
 		}
 	}
-	return (set_scene(0, true) && set_scene(0, false));
+	clear_scene();
+	return true;
+}
+
+void StageView::clear_scene() {
+	background = nullptr;
+	for (int i = int(SpriteSheet::SCENE_0); i < int(SpriteSheet::COUNT); i++) {
+		sheets[i] = nullptr;
+	}
 }
 
 bool StageView::set_scene(int scene, bool boss) {
 	char name[24];
 	std::snprintf(name, sizeof(name), (boss ? "scene%d.boss" : "scene%d"), scene);
+	const auto *found = data_file::picture(name);
+	if (!found) {
+		return false;
+	}
+	for (int slot = 0; slot < (int(SpriteSheet::COUNT) - int(SpriteSheet::SCENE_0)); slot++) {
+		const char *sheet_name = scene_sheet_name(scene, slot);
+		const int index = (int(SpriteSheet::SCENE_0) + slot);
+		if (sheet_name) {
+			sheets[index] = data_file::sheet(sheet_name);
+			if (!sheets[index]) {
+				return false;
+			}
+		} else {
+			sheets[index] = nullptr;
+		}
+	}
+	return set_picture(name);
+}
+
+bool StageView::set_picture(const char *name) {
 	const auto *found = data_file::picture(name);
 	if (!found) {
 		return false;
@@ -222,7 +251,9 @@ void StageView::draw(
 		switch (command->kind) {
 		case DrawCommand::SPRITE:
 		case DrawCommand::SILHOUETTE:
-			draw_sprites(*sheets[int(command->sheet)], command, count, place);
+			if (sheets[int(command->sheet)]) {
+				draw_sprites(*sheets[int(command->sheet)], command, count, place);
+			}
 			break;
 		case DrawCommand::VEIL:
 			for (int i = 0; i < count; i++) {

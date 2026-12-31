@@ -61,4 +61,9 @@ void bar();
 // One of the game's full-screen pictures, at [scale] times its size.
 void picture(const data_file::Picture &picture, float x, float y, float scale);
 
+// One 320x200 quarter (0..3) of a 640x400 ending picture, scaled.
+void picture_quarter(
+	const data_file::Picture &picture, int quarter, float x, float y, float scale
+);
+
 }

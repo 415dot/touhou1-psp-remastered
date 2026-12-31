@@ -14,6 +14,7 @@
 #include "audio.hpp"
 #include "button_gate.hpp"
 #include "data_file.hpp"
+#include "ending.hpp"
 #include "frame_pacer.hpp"
 #include "gu_text.hpp"
 #include "hud.hpp"
@@ -36,20 +37,23 @@ PSP_HEAP_THRESHOLD_SIZE_KB(4096);
 
 namespace {
 
-constexpr int BUILD = 1;
+constexpr int BUILD = 11;
 constexpr int BUFFER_W = 512;
 constexpr unsigned int WHITE = 0xFFFFFFFF;
 constexpr unsigned int RED = 0xFF4040FF;
 
 constexpr const char *SAVE_FILE = "TH01.SAV";
 
-constexpr int SCENES = 1; // of 5 stages each, more are not finished yet
+bool scene_implemented(int id) {
+	return ((id >= 0) && (id <= 6));
+}
 
-enum class Scene { TITLE, STAGE, DATA_ERROR };
+enum class Scene { TITLE, STAGE, ENDING, DATA_ERROR };
 
 // Things that stop the stage and wait for the player.
 struct Menu {
 	bool paused = false;
+	bool route_selecting = false;
 	int game_over_frames = 0;
 	int selection = 0;
 };
@@ -124,12 +128,14 @@ struct Sounds {
 	const clip::Clip *title = nullptr;
 	const clip::Clip *stage = nullptr;
 	const clip::Clip *boss = nullptr;
+	const clip::Clip *boss2 = nullptr;
+	const clip::Clip *end_iris = nullptr;
+	const clip::Clip *end_clear = nullptr;
 	static constexpr int EFFECTS = 18; // numbered from 1
 	const clip::Clip *effects[EFFECTS] = {};
 
-	bool load() {
-		title = data_file::clip("song.title");
-		bool complete = (title != nullptr);
+	bool load_effects() {
+		bool complete = true;
 		for (int i = 1; i < EFFECTS; i++) {
 			char name[24];
 			std::snprintf(name, sizeof(name), "effect%d", i);
@@ -139,11 +145,27 @@ struct Sounds {
 		return complete;
 	}
 
+	void stop_song() {
+		title = stage = boss = boss2 = end_iris = end_clear = nullptr;
+		audio::mixer.song(nullptr);
+		// Without sound output, nobody ever takes the request.
+		for (int i = 0; (i < 10) && !audio::mixer.song_changed(); i++) {
+			sceDisplayWaitVblankStart();
+		}
+	}
+
+	bool load_title() {
+		title = data_file::clip("song.title");
+		return (title != nullptr);
+	}
+
 	// Only one can be heard at a time, so the most important one is.
 	void play(uint32_t started) const {
 		static constexpr Sound ORDER[] = {
-			SOUND_HARRY_UP, SOUND_MISS, SOUND_BOSS_HIT, SOUND_ITEM, SOUND_BOMB_SIGNS,
-			SOUND_BOMB, SOUND_CARD, SOUND_SLIDE, SOUND_PELLET_SHOT, SOUND_SHOT
+			SOUND_HARRY_UP, SOUND_MISS, SOUND_BOSS_HIT, SOUND_ITEM, SOUND_ROUTE,
+			SOUND_BOSS_CHARGE, SOUND_LASER, SOUND_BOMB_SIGNS, SOUND_BOMB,
+			SOUND_BOSS_ACTION, SOUND_CARD, SOUND_SLIDE, SOUND_MISSILE,
+			SOUND_PELLET_SHOT, SOUND_SHOT
 		};
 		for (const Sound sound : ORDER) {
 			if (started & (1u << sound)) {
@@ -153,21 +175,21 @@ struct Sounds {
 		}
 	}
 
-	// Without its songs, a scene is played in silence.
+	// Expects data_file::load_group(scene_group(number)) to have succeeded.
 	void load_scene(int number) {
-		stage = boss = nullptr;
-		audio::mixer.song(nullptr);
-		// Without sound output, nobody ever takes the request.
-		for (int i = 0; (i < 10) && !audio::mixer.song_changed(); i++) {
-			sceDisplayWaitVblankStart();
-		}
-		if (data_file::load_songs(number)) {
-			char name[24];
-			std::snprintf(name, sizeof(name), "song%d.stage", number);
-			stage = data_file::clip(name);
-			std::snprintf(name, sizeof(name), "song%d.boss", number);
-			boss = data_file::clip(name);
-		}
+		char name[24];
+		std::snprintf(name, sizeof(name), "song%d.stage", number);
+		stage = data_file::clip(name);
+		std::snprintf(name, sizeof(name), "song%d.boss", number);
+		boss = data_file::clip(name);
+		std::snprintf(name, sizeof(name), "song%d.boss2", number);
+		boss2 = data_file::clip(name);
+	}
+
+	bool load_ending() {
+		end_iris = data_file::clip("end.iris");
+		end_clear = data_file::clip("end.clear");
+		return (end_iris && end_clear);
 	}
 };
 
@@ -179,6 +201,7 @@ save::Score score_of(const World &world) {
 	score.cleared = finished;
 	// Already counts the next stage after the scene.
 	score.stage = (world.progress.stage - finished);
+	score.route = uint8_t(world.progress.route);
 	ScePspDateTime now;
 	if (sceRtcGetCurrentClockLocalTime(&now) >= 0) {
 		score.year = now.year;
@@ -248,15 +271,13 @@ int main() {
 	data_file::Status status = data_file::load("TH01.DAT");
 	const auto *picture = data_file::picture("title");
 	const auto *game_over_picture = data_file::picture("gameover");
-	const SceneData *scenes[SCENES] = {};
 	Sounds sounds;
 	StageView view;
 	Scene scene = Scene::TITLE;
-	bool complete = (picture && game_over_picture && sounds.load() && view.init());
-	for (int i = 0; i < SCENES; i++) {
-		scenes[i] = data_file::scene(i);
-		complete = (complete && scenes[i]);
-	}
+	bool complete = (
+		picture && game_over_picture && sounds.load_effects() && view.init() &&
+		data_file::load_group(data_file::Group::TITLE) && sounds.load_title()
+	);
 	if (!complete) {
 		scene = Scene::DATA_ERROR;
 		if (status == data_file::Status::OK) {
@@ -285,9 +306,14 @@ int main() {
 	}
 
 	Title title(saved);
+	Ending ending;
 	std::unique_ptr<World> world;
 	const auto art = std::make_unique<StageArt>();
 	Menu menu;
+	bool ending_paused = false;
+	int ending_pause_sel = 0;
+	Progress ending_progress;
+	int ending_placed = -1;
 	float passed = 1; // of the time until the game's next frame
 	bool too_slow = false;
 	unsigned int loops = 0;
@@ -300,15 +326,20 @@ int main() {
 
 	// What was heard last, and the stage that Resume knows about.
 	bool boss_song = false;
+	bool boss_song2 = false;
+	bool boss_faded = false;
 	int stage_shown = 0;
+	int boss_bg_shown = -1;
 
 	// Starts a scene of five stages.
 	const auto enter_scene = [&](const Progress &progress) {
-		const int number = (progress.stage / STAGES_PER_SCENE);
-		// The original seeds its random numbers from a running counter, too.
-		world = std::make_unique<World>(*scenes[number], progress, loops);
+		const int number = scene_of(progress);
 		menu = {};
 		audio::mixer.pause(false);
+		audio::mixer.effect(nullptr);
+		sounds.stop_song();
+		world.reset();
+		view.clear_scene();
 		// The screen is black at this point of the original, too.
 		sceGuStart(GU_DIRECT, display_list);
 		sceGuClearColor(0xFF000000);
@@ -321,19 +352,58 @@ int main() {
 		sceGuSync(0, 0);
 		sceDisplayWaitVblankStart();
 		sceGuSwapBuffers();
+		const SceneData *data = (
+			data_file::load_group(data_file::scene_group(number))
+				? data_file::scene(number)
+				: nullptr
+		);
+		if (!data) {
+			status = data_file::Status::DAMAGED;
+			scene = Scene::DATA_ERROR;
+			return;
+		}
 		sounds.load_scene(number);
+		// The original seeds its random numbers from a running counter, too.
+		world = std::make_unique<World>(*data, progress, loops);
 		refresh_before = sceDisplayGetVcount();
 		boss_song = world->is_boss_stage();
+		boss_song2 = false;
+		boss_faded = false;
 		stage_shown = progress.stage;
-		view.set_scene(number, boss_song);
+		boss_bg_shown = -1;
+		if (!view.set_scene(number, boss_song)) {
+			world.reset();
+			view.clear_scene();
+			status = data_file::Status::DAMAGED;
+			scene = Scene::DATA_ERROR;
+			return;
+		}
 		art->start(*world);
 		scene = Scene::STAGE;
-		audio::mixer.effect(nullptr);
 		audio::mixer.song(boss_song ? sounds.boss : sounds.stage);
+	};
+	// Resume starts there, too.
+	const auto enter_next_scene = [&] {
+		const Progress progress = world->progress; // the world goes away
+		saved.resume = progress;
+		saved.settings.resumable = 1;
+		unsaved = true;
+		write_save();
+		enter_scene(progress);
 	};
 	const auto start_run = [&] {
 		Progress progress;
 		progress.rank = Rank(settings.rank);
+#ifdef START_STAGE
+		progress.stage = START_STAGE;
+#endif
+#ifdef START_ROUTE
+		progress.route = Route(START_ROUTE);
+#endif
+		if (!scene_implemented(scene_of(progress))) {
+			progress.stage = 0;
+			progress.route = Route::NONE;
+		}
 		enter_scene(progress);
 	};
 	// Every run counts, also one that goes on after a game over.
@@ -350,10 +420,47 @@ int main() {
 	};
 	const auto leave_stage = [&] {
 		write_save();
-		scene = Scene::TITLE;
 		audio::mixer.pause(false);
 		audio::mixer.effect(nullptr);
-		audio::mixer.song(sounds.title);
+		sounds.stop_song();
+		world.reset();
+		view.clear_scene();
+		if (data_file::load_group(data_file::Group::TITLE) && sounds.load_title()) {
+			scene = Scene::TITLE;
+			audio::mixer.song(sounds.title);
+		} else {
+			status = data_file::Status::DAMAGED;
+			scene = Scene::DATA_ERROR;
+		}
+	};
+	const auto enter_ending = [&](const Progress &progress, int placed) {
+		write_save();
+		audio::mixer.pause(false);
+		audio::mixer.effect(nullptr);
+		sounds.stop_song();
+		world.reset();
+		view.clear_scene();
+		ending_paused = false;
+		ending_pause_sel = 0;
+		ending_progress = progress;
+		ending_placed = placed;
+		const data_file::Group end_group = (
+			(progress.route == Route::MAKAI)
+				? data_file::Group::ENDING_MAKAI
+				: data_file::Group::ENDING_JIGOKU
+		);
+		if (
+			data_file::load_group(end_group) &&
+			sounds.load_ending() && ending.init(progress.route)
+		) {
+			ending.start(progress, loops);
+			scene = Scene::ENDING;
+			audio::mixer.song(sounds.end_iris);
+			refresh_before = sceDisplayGetVcount();
+		} else {
+			status = data_file::Status::DAMAGED;
+			scene = Scene::DATA_ERROR;
+		}
 	};
 	const auto game_frame = [&](uint32_t buttons) {
 		for (int i = 0; i < STEPS_PER_FRAME; i++) {
@@ -364,14 +471,55 @@ int main() {
 			if ((world->phase == Phase::DEFEATED) && (before != Phase::DEFEATED)) {
 				audio::mixer.song(nullptr);
 			}
+			if ((world->scene_id() == 5) && world->is_boss_stage()) {
+				const int bg = world->sariel.bg_picture;
+				if (bg != boss_bg_shown) {
+					boss_bg_shown = bg;
+					static constexpr const char *SARIEL_BGS[6] = {
+						"scene5.boss", "sariel.a2", "sariel.a3",
+						"sariel.a4", "sariel.a5", "sariel.a6",
+					};
+					if ((bg >= 0) && (bg < 6)) {
+						view.set_picture(SARIEL_BGS[bg]);
+					}
+				}
+				if (
+					(world->sariel.phase == Sariel::PHASE_FORM1_DEFEATED) &&
+					!boss_song2 && !boss_faded
+				) {
+					boss_faded = true;
+					audio::mixer.song(nullptr);
+				}
+				if (world->sariel.form2_song && !boss_song2) {
+					boss_song2 = true;
+					audio::mixer.song(sounds.boss2);
+				}
+			}
+			if ((world->scene_id() == 6) && world->is_boss_stage()) {
+				const int bg = world->konngara.bg_picture;
+				if (bg != boss_bg_shown) {
+					boss_bg_shown = bg;
+					if (bg >= 0) {
+						char pic[24];
+						std::snprintf(pic, sizeof(pic), "konngara.%d", bg);
+						view.set_picture(pic);
+					} else {
+						view.set_picture("scene6.boss");
+					}
+				}
+			}
 			if (world->phase == Phase::FINISHED) {
+				if (after_scene(world->progress) == AfterScene::ROUTE_CHOICE) {
+					menu.route_selecting = true;
+					menu.selection = 0;
+				}
 				return;
 			}
 			if (world->progress.stage != stage_shown) {
 				stage_shown = world->progress.stage;
 				if (world->is_boss_stage() && !boss_song) {
 					boss_song = true;
-					view.set_scene((stage_shown / STAGES_PER_SCENE), true);
+					view.set_scene(world->scene_id(), true);
 					audio::mixer.song(sounds.boss);
 				}
 				saved.resume = world->progress;
@@ -382,6 +530,24 @@ int main() {
 			}
 		}
 	};
+
+#ifdef ENDING_TEST
+	if (scene == Scene::TITLE) {
+		Progress p;
+		p.stage = 20;
+		p.route = (((ENDING_TEST == 3) || (ENDING_TEST == 4)) ? Route::MAKAI : Route::JIGOKU);
+		p.rank = Rank::NORMAL;
+		p.score = 1850000;
+		p.score_highest = 2100000;
+		const bool bad = ((ENDING_TEST == 2) || (ENDING_TEST == 4));
+		p.continues = (bad ? 3 : 0);
+		p.scene_continues[0] = 0;
+		p.scene_continues[1] = (bad ? 1 : 0);
+		p.scene_continues[2] = (bad ? 2 : 0);
+		p.scene_continues[3] = p.continues;
+		enter_ending(p, -1);
+	}
+#endif
 
 	while (running) {
 		u64 work_start, now;
@@ -437,7 +603,9 @@ int main() {
 				const Progress progress = saved.resume;
 				forget_resume();
 				write_save();
-				enter_scene(progress);
+				if (scene_implemented(scene_of(progress))) {
+					enter_scene(progress);
+				}
 				break;
 			}
 			case Title::Action::QUIT:
@@ -477,6 +645,12 @@ int main() {
 					keep_score();
 					menu = {};
 					world->continue_game();
+					if (boss_song2 || boss_faded) {
+						boss_song2 = false;
+						boss_faded = false;
+						audio::mixer.song(sounds.boss);
+					}
+					boss_bg_shown = -1;
 					art->start(*world);
 					// Quitting now must not take the continue back.
 					saved.resume = world->progress;
@@ -488,10 +662,23 @@ int main() {
 					choose(2);
 				}
 			} else if (world->phase == Phase::FINISHED) {
-				if (confirmed) {
+				if (menu.route_selecting) {
+					if (moved) {
+						choose(2);
+						audio::mixer.effect(sounds.effects[SOUND_ITEM]);
+					} else if (confirmed) {
+						world->progress.route = (menu.selection ? Route::JIGOKU : Route::MAKAI);
+						audio::mixer.effect(sounds.effects[SOUND_ROUTE]);
+						menu.route_selecting = false;
+						enter_next_scene();
+					}
+				} else if (after_scene(world->progress) == AfterScene::NEXT_SCENE) {
+					enter_next_scene();
+				} else {
+					const Progress p = world->progress;
 					forget_resume();
-					title.open_scores(world->progress.rank, keep_score());
-					leave_stage();
+					const int placed = keep_score();
+					enter_ending(p, placed);
 				}
 			} else if (
 				(pressed & PSP_CTRL_START) && (world->phase != Phase::BONUS)
@@ -508,6 +695,48 @@ int main() {
 					game_frame(game_buttons);
 				}
 				passed = pacer.passed();
+			}
+		} else if (scene == Scene::ENDING) {
+			if (ending_paused) {
+				if (moved) {
+					ending_pause_sel = ((ending_pause_sel + moved + 2) % 2);
+				}
+				if (
+					(pressed & (PSP_CTRL_START | PSP_CTRL_CROSS)) ||
+					(confirmed && (ending_pause_sel == 0))
+				) {
+					ending_paused = false;
+					audio::mixer.pause(false);
+					back_to_game();
+				} else if (confirmed && (ending_pause_sel == 1)) {
+					ending_paused = false;
+					audio::mixer.pause(false);
+					title.open_scores(ending_progress.rank, ending_placed);
+					leave_stage();
+				}
+			} else if (pressed & PSP_CTRL_START) {
+				ending_paused = true;
+				ending_pause_sel = 0;
+				audio::mixer.pause(true);
+			} else {
+#ifdef ENDING_TEST
+				static int verdict_wait = 0;
+				const uint32_t end_buttons = (ending.is_verdict() ? 0 : PSP_CTRL_CIRCLE);
+				uint32_t end_pressed = 0;
+				if (ending.is_verdict() && (++verdict_wait >= 240)) {
+					end_pressed = PSP_CTRL_CIRCLE;
+				}
+#else
+				const uint32_t end_buttons = game_buttons;
+				const uint32_t end_pressed = pressed;
+#endif
+				const Ending::Action action = ending.update(end_buttons, end_pressed, false);
+				if (action == Ending::Action::PLAY_CLEAR_MUSIC) {
+					audio::mixer.song(sounds.end_clear);
+				} else if (action == Ending::Action::DONE) {
+					title.open_scores(ending_progress.rank, ending_placed);
+					leave_stage();
+				}
 			}
 		}
 
@@ -532,10 +761,17 @@ int main() {
 					(menu.game_over_frames > 60), menu.selection
 				);
 			} else if (world->phase == Phase::FINISHED) {
-				hud::draw_finished(*world, score);
+				if (menu.route_selecting) {
+					hud::draw_route_select(menu.selection);
+				}
 			} else {
 				hud::draw_messages(*world, *art);
 			}
+			if (settings.speed_shown || SPEED_ALWAYS_SHOWN) {
+				hud::draw_speed(meter.shown_fps, meter.shown_ms);
+			}
+		} else if (scene == Scene::ENDING) {
+			ending.draw(ending_paused, ending_pause_sel);
 			if (settings.speed_shown || SPEED_ALWAYS_SHOWN) {
 				hud::draw_speed(meter.shown_fps, meter.shown_ms);
 			}

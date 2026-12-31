@@ -16,4 +16,5 @@ The research was written for the [Touhou 2 port](https://github.com/Aischii/touh
 - Color 15 is transparent in all sprites. No `.bos` file uses it visibly.
 - In `.bos` files a set mask bit means transparent.
 - A single bomb flips nearly all cards of a stage. That is the original's rule, not a mistake.
+- Sound effect 6 never sets its own volume. It reuses what played before it.
 - A bomb only hurts a boss when no lives are left (manual, section 4).

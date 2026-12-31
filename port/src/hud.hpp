@@ -14,12 +14,14 @@ void draw_pause(const World &world, int32_t hiscore, int selection);
 void draw_game_over(
 	const data_file::Picture &picture, int frames, bool asking, int selection
 );
-void draw_finished(const World &world, int32_t score);
+void draw_route_select(int selection);
 void draw_speed(float fps, float work_ms);
 
 constexpr int PAUSE_ITEMS = 3;
 
 const char *rank_name(Rank rank);
 uint32_t rank_color(Rank rank);
+const char *route_name(Route route);
+const char *boss_name(int scene);
 
 }

@@ -17,6 +17,21 @@ SONGS = {
     "title": ("REIMU.MDT", 94.708),
     "song0.stage": ("ST0.MDT", 86.4),
     "song0.boss": ("POSITIVE.MDT", 54.665),
+    "song1.stage": ("ST1.MDT", 121.846),
+    "song1.boss": ("LEGEND.MDT", 101.686),
+    "song2.stage": ("ST2.MDT", 77.345),
+    "song2.boss": ("LEGEND.MDT", 101.686),
+    "song3.stage": ("ST3.MDT", 151.525),
+    "song3.boss": ("KAMI2.MDT", 62.972),
+    "song4.stage": ("ST4.MDT", 59.815),
+    "song4.boss": ("KAMI.MDT", 62.972),
+    "song5.stage": ("ST5.MDT", 55.634),
+    "song5.boss": ("TENSI.MDT", 78.702),
+    "song5.boss2": ("SYUGEN.MDT", 143.688),
+    "song6.stage": ("ST6.MDT", 86.4),
+    "song6.boss": ("ALICE.MDT", 97.960),
+    "end.iris": ("IRIS.MDT", 51.951),
+    "end.clear": ("ST1.MDT", 121.846),
 }
 EFFECTS = "ZIGOKU.MDE"
 EFFECTS_USED = range(1, 18)
@@ -94,10 +109,16 @@ def record_song(program, data, length):
 def record_effect(program, data, number):
     driver = Driver(program)
     driver.load_effects(data)
+    if number == 6:
+        # Effect 6 relies on FM operator registers initialized by an earlier effect
+        # (such as shot sound 1); without priming, it renders completely silent.
+        driver.play_effect(1)
+        driver.run_until(1.5)
+    start = driver.time
     driver.writes.clear()
     driver.play_effect(number)
-    driver.run_until(EFFECT_SECONDS_MAX)
-    return driver.writes
+    driver.run_until(start + EFFECT_SECONDS_MAX)
+    return [(t - start, reg, val) for t, reg, val in driver.writes]
 
 
 def render_part(writes, part, samples):
