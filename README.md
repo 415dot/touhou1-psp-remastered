@@ -12,6 +12,8 @@ An unofficial fan port of **Touhou 1: The Highly Responsive to Prayers** (PC-98,
 ![Game files](https://img.shields.io/badge/game%20files-not%20included-green)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
+[![Get it on PSPStore](https://pspstore.baboonlabs.io/badge.svg)](https://pspstore.baboonlabs.io/app/touhou-1-psp-remastered)
+
 </div>
 
 > [!IMPORTANT]
