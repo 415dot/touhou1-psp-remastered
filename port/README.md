@@ -55,7 +55,7 @@ saved as `TH01.SAV` in the same folder.
 
 | Console | State |
 | --- | --- |
-| PSP-2000 | Build 11 was played on a real one, without frame drops. Build 12 changes only how Konngara's head is drawn |
+| PSP-2000 | Build 12 was played on a real one and works fine |
 | PSP-1000 | Not tested yet. It has half the memory, and the data needs up to 16.8 MB of it |
 | PPSSPP | Every build |
 

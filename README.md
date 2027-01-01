@@ -119,7 +119,7 @@ python3 -m th01convert "Touhou 1.hdi" /path/to/memory-stick/PSP/GAME/TH01PSP
 
 | Device | Status |
 | --- | --- |
-| PSP-2000 | Build 11 was played on the real console by 415., without frame drops. Version 1.0 is Build 12, which only corrects how Konngara's head is drawn |
+| PSP-2000 | Version 1.0 (Build 12) was played on the real console by 415. and works fine |
 | PSP-1000 | **Not tested yet.** It has half the memory, and the port needs most of it |
 | PPSSPP | Build 12 starts and draws correctly. The rules pass automatic runs of both routes on a PC |
 
