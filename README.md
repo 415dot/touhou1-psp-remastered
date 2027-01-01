@@ -131,8 +131,8 @@ The rules were checked against ReC98, but the port has not been played side by s
 
 ## Build it yourself
 
-See [port/README.md](port/README.md) for the PSP program, [tools/converter/README.md](tools/converter/README.md) for the
-converter, and [docs/](docs/README.md) for the decisions and research behind the port.
+See [port/README.md](port/README.md) for the PSP program, and [tools/converter/README.md](tools/converter/README.md) for the
+converter.
 
 ---
 
