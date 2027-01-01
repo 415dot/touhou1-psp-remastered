@@ -4,8 +4,9 @@
 
 The result is port/art/SND0.AT3, which is not part of the repository: the song
 belongs to ZUN. The encoder is atracdenc 0.2.3, from
-https://github.com/dcherednik/atracdenc. The console ignores music that is larger
-than about 500 KB, or that announces more samples than it holds.
+https://github.com/dcherednik/atracdenc. The console ignores music that announces
+more samples than it holds, or that is larger than about 500 KB together with the
+moving icon. Run make_icon_video.py afterwards: it uses the room that is left.
 """
 
 import struct
@@ -19,17 +20,17 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "converter"))
 from th01convert import adpcm
 
-SECONDS = 56
+SECONDS = 46
 FADE_SECONDS = 4
 FRAME_SAMPLES = 1024
 DECODER_DELAY = 1024 + 368
-SIZE_MAX = 500_000
+SIZE_MAX = 385_000
 
 
 def entry(archive, wanted):
     count, = struct.unpack_from("<I", archive, 12)
     for i in range(count):
-        name, offset, size = struct.unpack_from("<16s2I", archive, 16 + i * 24)
+        name, offset, size, _ = struct.unpack_from("<16s3I", archive, 16 + i * 28)
         if name.rstrip(b"\0").decode() == wanted:
             return archive[offset:offset + size]
     raise SystemExit(f"{wanted} is missing.")

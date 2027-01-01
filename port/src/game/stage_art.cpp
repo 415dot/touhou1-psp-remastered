@@ -164,6 +164,7 @@ void StageArt::start(const World &world) {
 	frame = 0;
 	combo_card = -1;
 	combo_frames = 0;
+	sign[0] = sign[1] = sign[2] = 5;
 	remember(world);
 	update(world);
 }
@@ -668,6 +669,18 @@ void StageArt::draw_konngara_hazards(const World &world) {
 	}
 }
 
+// The original changes the colour in steps, and lets it overflow. Here it always
+// moves softly to where it has to be.
+void StageArt::blend_sign_color(const World &world) {
+	sign_color = 0xFF000000;
+	for (int i = 0; i < 3; i++) {
+		const int value = world.yuugenmagan.sign_color[i];
+		const float target = ((value < 0) ? 0 : ((value > 15) ? 15 : value));
+		sign[i] += ((target - sign[i]) * 0.12f);
+		sign_color |= (uint32_t((sign[i] * 17) + 0.5f) << (i * 8));
+	}
+}
+
 void StageArt::draw_yuugenmagan(const World &world) {
 	const YuugenMagan &y = world.yuugenmagan;
 	const bool defeated = (world.phase == Phase::DEFEATED);
@@ -790,6 +803,23 @@ void StageArt::draw_elis_hazards(const World &world) {
 	}
 }
 
+// The moving parts of the picture in the background, which a bomb darkens too.
+void StageArt::draw_sariel_parts(const World &world) {
+	const Sariel &s = world.sariel;
+	if (
+		!world.is_boss_stage() || (world.scene_id() != 5) ||
+		(world.phase == Phase::DEFEATED) || (world.phase == Phase::ENTERING) ||
+		(s.phase >= Sariel::PHASE_FORM1_DEFEATED)
+	) {
+		return;
+	}
+	draw.sprite(Sheet::SCENE_0, Sariel::SHIELD_LEFT, Sariel::SHIELD_TOP, s.shield_cel);
+	draw.sprite(Sheet::SCENE_2, Sariel::DRESS_LEFT, Sariel::DRESS_TOP, s.dress_cel);
+	if (s.wand_cel >= 0) {
+		draw.sprite(Sheet::SCENE_1, Sariel::WAND_LEFT, Sariel::WAND_TOP, s.wand_cel);
+	}
+}
+
 void StageArt::draw_sariel(const World &world) {
 	const Boss &b = world.boss;
 	const Sariel &s = world.sariel;
@@ -836,21 +866,16 @@ void StageArt::draw_sariel(const World &world) {
 		}
 	}
 	if (s.phase < Sariel::PHASE_FORM1_DEFEATED) {
-		draw.sprite(Sheet::SCENE_0, Sariel::SHIELD_LEFT, Sariel::SHIELD_TOP, s.shield_cel);
-		draw.sprite(Sheet::SCENE_2, Sariel::DRESS_LEFT, Sariel::DRESS_TOP, s.dress_cel);
-		if (s.wand_cel >= 0) {
-			draw.sprite(Sheet::SCENE_1, Sariel::WAND_LEFT, Sariel::WAND_TOP, s.wand_cel);
-		}
 		if (b.invincible) {
 			constexpr int FLASH_FRAMES = 14;
 			const int a = (((FLASH_FRAMES - b.hit_frame) * 230) / FLASH_FRAMES);
 			if (a > 0) {
 				const uint32_t flash = rgba(WHITE, a);
-				draw.silhouette(Sheet::SCENE_0, Sariel::SHIELD_LEFT, Sariel::SHIELD_TOP, s.shield_cel, flash);
-				draw.silhouette(Sheet::SCENE_2, Sariel::DRESS_LEFT, Sariel::DRESS_TOP, s.dress_cel, flash);
-				if (s.wand_cel >= 0) {
-					draw.silhouette(Sheet::SCENE_1, Sariel::WAND_LEFT, Sariel::WAND_TOP, s.wand_cel, flash);
-				}
+				// Soft lights, because silhouettes would show the pictures' squares.
+				draw.light(
+					EFFECT_GLOW, (Sariel::DRESS_LEFT + 64), (Sariel::DRESS_TOP + 48),
+					230, 210, flash
+				);
 				draw.light(
 					EFFECT_GLOW, (Sariel::FACE_LEFT + (Sariel::FACE_W / 2)),
 					(Sariel::FACE_TOP + (Sariel::FACE_H / 2)), 96, 96, flash
@@ -1310,10 +1335,15 @@ void StageArt::update(const World &world) {
 	shake = ((shake < 0.3f) ? 0 : shake);
 	add_events(world);
 
+	if (world.is_boss_stage() && (world.scene_id() == 1)) {
+		blend_sign_color(world);
+	}
+
 	draw.clear();
 	draw_cards(world);
 	draw_obstacles(world);
 	draw_konngara_head(world);
+	draw_sariel_parts(world);
 	if (world.bomb.active) {
 		const int n = world.bomb.frame;
 		const int dark = ((n < 20) ? (n * 7) : ((Bomb::FRAMES - n) * 7));

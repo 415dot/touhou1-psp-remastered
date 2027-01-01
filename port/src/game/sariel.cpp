@@ -1313,7 +1313,7 @@ void World::sariel_update() {
 		bg_transition(0, 1, ((random.next15() % 6) + 1));
 	} else if (s.phase == Sariel::PHASE_FORM1_DEFEATED) {
 		s.frame++;
-		if (s.frame < 120) {
+		if (s.frame < Sariel::FORM1_SHAKE_FRAMES) {
 			s.shake_frames = 4;
 			s.flash_frames = ((s.frame < 40) ? (40 - s.frame) : 0);
 			if ((s.frame % 4) == 0) {
@@ -1322,7 +1322,10 @@ void World::sariel_update() {
 		} else if (s.frame < Sariel::FORM1_DEFEAT_FRAMES) {
 			s.shake_frames = 0;
 			s.flash_frames = 0;
-			s.bg_trans_progress = clamp_i(((s.frame - 120) * 100) / 40, 0, 100);
+			s.bg_trans_progress = clamp_i(
+				(((s.frame - Sariel::FORM1_SHAKE_FRAMES) * 100) /
+				(Sariel::FORM1_DEFEAT_FRAMES - Sariel::FORM1_SHAKE_FRAMES)), 0, 100
+			);
 		} else {
 			s.bg_picture = 5; // BOSS6_A6
 			s.bg_trans_progress = 0;

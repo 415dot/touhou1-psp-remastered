@@ -37,7 +37,7 @@ PSP_HEAP_THRESHOLD_SIZE_KB(4096);
 
 namespace {
 
-constexpr int BUILD = 12;
+constexpr int BUILD = 13;
 constexpr int BUFFER_W = 512;
 constexpr unsigned int WHITE = 0xFFFFFFFF;
 constexpr unsigned int RED = 0xFF4040FF;
@@ -471,6 +471,9 @@ int main() {
 			if ((world->phase == Phase::DEFEATED) && (before != Phase::DEFEATED)) {
 				audio::mixer.song(nullptr);
 			}
+			if ((world->scene_id() == 1) && world->is_boss_stage()) {
+				view.set_last_color(art->sign_color);
+			}
 			if ((world->scene_id() == 5) && world->is_boss_stage()) {
 				const int bg = world->sariel.bg_picture;
 				if (bg != boss_bg_shown) {
@@ -723,14 +726,14 @@ int main() {
 				static int verdict_wait = 0;
 				const uint32_t end_buttons = (ending.is_verdict() ? 0 : PSP_CTRL_CIRCLE);
 				uint32_t end_pressed = 0;
-				if (ending.is_verdict() && (++verdict_wait >= 240)) {
+				if (ending.is_verdict() && (++verdict_wait >= 800)) {
 					end_pressed = PSP_CTRL_CIRCLE;
 				}
 #else
 				const uint32_t end_buttons = game_buttons;
 				const uint32_t end_pressed = pressed;
 #endif
-				const Ending::Action action = ending.update(end_buttons, end_pressed, false);
+				const Ending::Action action = ending.update(end_buttons, end_pressed, frames_due);
 				if (action == Ending::Action::PLAY_CLEAR_MUSIC) {
 					audio::mixer.song(sounds.end_clear);
 				} else if (action == Ending::Action::DONE) {

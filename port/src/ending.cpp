@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 #include <pspctrl.h>
 #include <pspgu.h>
@@ -22,6 +23,13 @@ constexpr int PIC_X = ((layout::SCREEN_W - PIC_W) / 2); // 120
 constexpr int PIC_Y = 34;
 constexpr int CAP1_Y = 200;
 constexpr int CAP2_Y = 222;
+constexpr int FINAL_FRAMES = 300; // with the finished text
+constexpr int TYPE_FRAMES = 3; // for each letter
+// The verdict: a line every 30 frames after the picture, then the title.
+constexpr int VERDICT_FADE = 160;
+constexpr int VERDICT_LINE = 30;
+constexpr int VERDICT_TITLE = (VERDICT_FADE + (10 * VERDICT_LINE));
+constexpr int VERDICT_DONE = (VERDICT_TITLE + 50 + 100);
 
 enum PicSlot {
 	PIC_ED1A = 0,
@@ -106,20 +114,21 @@ void Ending::push(StepKind kind, int a0, int a1) {
 	}
 }
 
+// All durations are the original's, in frames of its 56.4 per second. Its fades have
+// 20 steps, so a fade with the speed 6 takes 120 frames. Flicker became one soft flash.
 void Ending::build_common_opening() {
 	step_count = 0;
 
-	// Common opening (end/end.cpp:91).
 	push(StepKind::PIC, PIC_ED1A, 0);
-	push(StepKind::FADE_IN, 24, 0);
-	push(StepKind::HOLD, 90);
-	push(StepKind::FADE_OUT, 24, 1);
-	push(StepKind::HOLD, 40);
+	push(StepKind::FADE_IN, 120, 0);
+	push(StepKind::HOLD, 100);
+	push(StepKind::FADE_OUT, 100, 1);
+	push(StepKind::HOLD, 100);
 
-	// Closing barn door.
+	// Closing barn door. The soft start is part of the first picture's 13 frames.
 	push(StepKind::PIC, PIC_ED1A, 1);
 	push(StepKind::FADE_IN, 10, 1);
-	push(StepKind::HOLD, 13);
+	push(StepKind::HOLD, 3);
 	push(StepKind::PIC, PIC_ED1A, 2);
 	push(StepKind::HOLD, 13);
 	push(StepKind::PIC, PIC_ED1A, 3);
@@ -132,17 +141,13 @@ void Ending::build_common_opening() {
 	push(StepKind::HOLD, 10);
 	push(StepKind::PIC, PIC_ED1B, 2);
 	push(StepKind::HOLD, 100);
-	push(StepKind::FADE_OUT, 24, 0);
+	push(StepKind::FADE_OUT, 120, 0);
 
 	// Reimu sweeping.
 	push(StepKind::PIC, PIC_ED1C, 0);
+	push(StepKind::FLIP, 1, 20);
 	push(StepKind::FADE_IN, 12, 0);
-	for (int i = 0; i < 6; i++) {
-		push(StepKind::PIC, PIC_ED1C, 0);
-		push(StepKind::HOLD, 20);
-		push(StepKind::PIC, PIC_ED1C, 1);
-		push(StepKind::HOLD, 20);
-	}
+	push(StepKind::HOLD, ((6 * 40) - 12));
 	push(StepKind::PIC, PIC_ED1C, 0);
 	push(StepKind::HOLD, 40);
 	push(StepKind::PIC, PIC_ED1C, 2);
@@ -153,19 +158,18 @@ void Ending::build_common_opening() {
 	push(StepKind::HOLD, 70);
 	push(StepKind::PIC, PIC_ED1D, 0);
 	push(StepKind::HOLD, 40);
-	for (int i = 0; i < 3; i++) {
+	for (const int open_frames : { 44, 64, 4 }) {
 		push(StepKind::PIC, PIC_ED1D, 1);
 		push(StepKind::HOLD, 8);
 		push(StepKind::PIC, PIC_ED1D, 2);
 		push(StepKind::HOLD, 8);
 		push(StepKind::PIC, PIC_ED1D, 0);
-		push(StepKind::HOLD, 50);
+		push(StepKind::HOLD, open_frames);
 	}
 	push(StepKind::PIC, PIC_ED1D, 3);
 	push(StepKind::HOLD, 60);
 	push(StepKind::PIC, PIC_ED1D, 0);
 	push(StepKind::HOLD, 20);
-	push(StepKind::PIC, PIC_ED1D, 3);
 
 	// Orb hovering and sparkling into white.
 	push(StepKind::PIC, PIC_ED1E, 0);
@@ -173,66 +177,62 @@ void Ending::build_common_opening() {
 	push(StepKind::SPARKLE, 240);
 }
 
+// For both routes: Reimu and the orb, out of white and into white again.
+void Ending::build_good_opening() {
+	push(StepKind::PIC, PIC_ED3A, 0);
+	push(StepKind::FLIP, 1, 8);
+	push(StepKind::FADE_IN, 320, 1);
+	push(StepKind::HOLD, 160);
+	push(StepKind::FADE_OUT, 80, 1);
+}
+
 void Ending::build_jigoku(bool good) {
 	build_common_opening();
 
 	if (!good) {
-		// Bad ending 2 (Jigoku): orb crash with shake and one soft flash per burst.
+		// Bad ending 2 (Jigoku): the orb crashes twice. Shaking, then one soft
+		// flash for each.
 		push(StepKind::PIC, PIC_ED2A, 0);
-		push(StepKind::FADE_IN, 24, 1);
+		push(StepKind::FADE_IN, 100, 1);
 		push(StepKind::HOLD, 120);
-		// Modern change: soft flash and shake instead of rapid frame flicker.
 		push(StepKind::PIC, PIC_ED2A, 1);
-		push(StepKind::PULSE, 64, 0);
-		push(StepKind::PULSE, 32, 1);
+		push(StepKind::PULSE, 65, 0);
+		push(StepKind::PULSE, 34, 1);
+		push(StepKind::PIC, PIC_ED2A, 1);
+		push(StepKind::PULSE, 33, 0);
+		push(StepKind::PULSE, 66, 1);
+		push(StepKind::PIC, PIC_ED2A, 1);
+		push(StepKind::HOLD, 50);
 		push(StepKind::PIC, PIC_ED2A, 3);
-		push(StepKind::HOLD, 80);
+		push(StepKind::HOLD, 100);
 		push(StepKind::CAPTION, CAP_BAD_1, CAP_BAD_2_JIGOKU);
-		push(StepKind::HOLD, 260);
-		push(StepKind::FADE_OUT, 36, 0);
+		push(StepKind::HOLD, FINAL_FRAMES);
+		push(StepKind::FADE_OUT, 200, 0);
 		return;
 	}
 
 	// Good ending 2 (Jigoku).
-	push(StepKind::PIC, PIC_ED3A, 0);
-	push(StepKind::FADE_IN, 36, 1);
-	for (int i = 0; i < 6; i++) {
-		push(StepKind::PIC, PIC_ED3A, 0);
-		push(StepKind::HOLD, 8);
-		push(StepKind::PIC, PIC_ED3A, 1);
-		push(StepKind::HOLD, 8);
-	}
-	push(StepKind::FADE_OUT, 36, 1);
-
+	build_good_opening();
 	push(StepKind::PIC, PIC_ED3B, 0);
-	push(StepKind::FADE_IN, 30, 1);
-	push(StepKind::HOLD, 200);
+	push(StepKind::FADE_IN, 80, 1);
+	push(StepKind::HOLD, 250);
 	push(StepKind::PIC, PIC_ED3B, 1);
-	push(StepKind::HOLD, 180);
+	push(StepKind::HOLD, 200);
 	push(StepKind::PIC, PIC_ED3B, 2);
-	push(StepKind::HOLD, 140);
+	push(StepKind::HOLD, 150);
 	push(StepKind::PIC, PIC_ED3B, 3);
-	push(StepKind::HOLD, 120);
+	push(StepKind::HOLD, 150);
 	push(StepKind::CAPTION, CAP_GOOD_1, CAP_GOOD_2_JIGOKU);
-	push(StepKind::HOLD, 260);
-	push(StepKind::FADE_OUT, 36, 0);
+	push(StepKind::HOLD, FINAL_FRAMES);
+	push(StepKind::FADE_OUT, 200, 0);
 
-	// Boss slideshow (good ending only, switches music to ST1).
 	static constexpr int SLIDE_CAPS[4][2] = {
 		{ CAP_SLIDE_T5, CAP_SLIDE_B5 },
 		{ CAP_SLIDE_T10, CAP_SLIDE_B10_JIGOKU },
 		{ CAP_SLIDE_T15, CAP_SLIDE_B15_JIGOKU },
 		{ CAP_SLIDE_T20, CAP_SLIDE_B20_JIGOKU },
 	};
-	for (int i = 0; i < 4; i++) {
-		push(StepKind::CLEAR_TEXT);
-		push(StepKind::PIC, PIC_ENDB, i);
-		push(StepKind::FADE_IN, 24, 0);
-		push(StepKind::HOLD, 40);
-		push(StepKind::CAPTION, SLIDE_CAPS[i][0], SLIDE_CAPS[i][1]);
-		push(StepKind::HOLD, 150);
-		push(StepKind::FADE_OUT, 24, 0);
-	}
+	build_slideshow(SLIDE_CAPS);
 }
 
 void Ending::build_makai(bool good) {
@@ -241,82 +241,70 @@ void Ending::build_makai(bool good) {
 	if (!good) {
 		// Bad ending 1 (Makai): orb drop into ED4A.
 		push(StepKind::PIC, PIC_ED2A, 0);
-		push(StepKind::FADE_IN, 24, 1);
+		push(StepKind::FADE_IN, 100, 1);
 		push(StepKind::HOLD, 120);
-		for (int i = 0; i < 12; i++) {
-			push(StepKind::PIC, PIC_ED4A, 0);
-			push(StepKind::HOLD, 4);
-			push(StepKind::PIC, PIC_ED4A, 1);
-			push(StepKind::HOLD, 4);
-		}
 		push(StepKind::PIC, PIC_ED4A, 0);
-		push(StepKind::FADE_OUT, 40, 1);
+		push(StepKind::FLIP, 1, 4);
+		push(StepKind::HOLD, 120);
+		push(StepKind::FADE_OUT, 120, 1);
 		push(StepKind::PIC, PIC_ED4A, 2);
-		push(StepKind::FADE_IN, 24, 1);
-		push(StepKind::HOLD, 160);
+		push(StepKind::FADE_IN, 100, 1);
+		push(StepKind::HOLD, 200);
 		push(StepKind::PIC, PIC_ED4A, 3);
-		push(StepKind::HOLD, 90);
+		push(StepKind::HOLD, 100);
 		push(StepKind::CAPTION, CAP_BAD_1, CAP_BAD_2_MAKAI);
-		push(StepKind::HOLD, 260);
-		push(StepKind::FADE_OUT, 36, 0);
+		push(StepKind::HOLD, FINAL_FRAMES);
+		push(StepKind::FADE_OUT, 200, 0);
 		return;
 	}
 
 	// Good ending 1 (Makai).
-	push(StepKind::PIC, PIC_ED3A, 0);
-	push(StepKind::FADE_IN, 36, 1);
-	for (int i = 0; i < 6; i++) {
-		push(StepKind::PIC, PIC_ED3A, 0);
-		push(StepKind::HOLD, 8);
-		push(StepKind::PIC, PIC_ED3A, 1);
-		push(StepKind::HOLD, 8);
-	}
-	push(StepKind::FADE_OUT, 36, 1);
-
+	build_good_opening();
 	push(StepKind::PIC, PIC_ED5A, 0);
-	push(StepKind::FADE_IN, 30, 1);
-	push(StepKind::HOLD, 220);
-	for (int i = 0; i < 10; i++) {
-		push(StepKind::PIC, PIC_ED5A, 1);
-		push(StepKind::HOLD, 8);
-		push(StepKind::PIC, PIC_ED5A, 2);
-		push(StepKind::HOLD, 8);
-	}
+	push(StepKind::FADE_IN, 80, 1);
+	push(StepKind::HOLD, 300);
+	push(StepKind::PIC, PIC_ED5A, 1);
+	push(StepKind::FLIP, 2, 8);
+	push(StepKind::HOLD, 240);
 
 	push(StepKind::PIC, PIC_ED5B, 0);
-	push(StepKind::HOLD, 140);
-	push(StepKind::PIC, PIC_ED5B, 1);
-	push(StepKind::HOLD, 100);
-	push(StepKind::PIC, PIC_ED5B, 2);
-	push(StepKind::HOLD, 100);
-	push(StepKind::PIC, PIC_ED5B, 3);
-	push(StepKind::HOLD, 100);
+	push(StepKind::HOLD, 150);
+	for (int i = 1; i < 4; i++) {
+		push(StepKind::PIC, PIC_ED5B, i);
+		push(StepKind::HOLD, 100);
+	}
 
 	push(StepKind::PIC, PIC_ED5C, 0);
 	push(StepKind::HOLD, 100);
 	push(StepKind::PIC, PIC_ED5C, 1);
-	push(StepKind::HOLD, 140);
+	push(StepKind::HOLD, 150);
 	push(StepKind::PIC, PIC_ED5C, 2);
-	push(StepKind::HOLD, 140);
+	push(StepKind::HOLD, 150);
 	push(StepKind::CAPTION, CAP_GOOD_1, CAP_GOOD_2_MAKAI);
-	push(StepKind::HOLD, 260);
-	push(StepKind::FADE_OUT, 36, 0);
+	push(StepKind::HOLD, FINAL_FRAMES);
+	push(StepKind::FADE_OUT, 200, 0);
 
-	// Makai boss slideshow (good ending only, switches music to ST1).
 	static constexpr int SLIDE_CAPS[4][2] = {
 		{ CAP_SLIDE_T5, CAP_SLIDE_B5 },
 		{ CAP_SLIDE_T10, CAP_SLIDE_B10_MAKAI },
 		{ CAP_SLIDE_T15, CAP_SLIDE_B15_MAKAI },
 		{ CAP_SLIDE_T20, CAP_SLIDE_B20_MAKAI },
 	};
+	build_slideshow(SLIDE_CAPS);
+}
+
+// The bosses, after a good ending only. Switches the music to ST1.
+void Ending::build_slideshow(const int (&captions)[4][2]) {
 	for (int i = 0; i < 4; i++) {
 		push(StepKind::CLEAR_TEXT);
 		push(StepKind::PIC, PIC_ENDB, i);
-		push(StepKind::FADE_IN, 24, 0);
-		push(StepKind::HOLD, 40);
-		push(StepKind::CAPTION, SLIDE_CAPS[i][0], SLIDE_CAPS[i][1]);
+		// The first one appears at once in the original. Its soft start is part of
+		// the 50 frames before the text.
+		push(StepKind::FADE_IN, (i ? 100 : 24), 0);
+		push(StepKind::HOLD, (i ? 50 : 26));
+		push(StepKind::CAPTION, captions[i][0], captions[i][1]);
 		push(StepKind::HOLD, 150);
-		push(StepKind::FADE_OUT, 24, 0);
+		push(StepKind::FADE_OUT, ((i < 3) ? 100 : 200), 0);
 	}
 }
 
@@ -334,6 +322,7 @@ void Ending::start(const Progress &progress, uint32_t seed) {
 	cur_quarter = 0;
 	cap1 = cap2 = CAP_NONE;
 	cap_chars = 0;
+	flip_frames = 0;
 	shake_y = 0;
 	fade_alpha = 255;
 	fade_white = false;
@@ -386,9 +375,17 @@ void Ending::begin_step() {
 		case StepKind::PIC:
 			cur_pic = s.arg0;
 			cur_quarter = s.arg1;
+			flip_frames = 0;
 			if ((cur_pic == PIC_ENDB) && (phase_ == Phase::CUTSCENE)) {
 				phase_ = Phase::SLIDESHOW;
 			}
+			step_at++;
+			continue;
+		case StepKind::FLIP:
+			flip_from = cur_quarter;
+			flip_to = s.arg0;
+			flip_frames = s.arg1;
+			flip_frame = 0;
 			step_at++;
 			continue;
 		case StepKind::CLEAR_TEXT:
@@ -427,12 +424,9 @@ void Ending::begin_step() {
 	}
 }
 
-Ending::Action Ending::update(uint32_t buttons, uint32_t pressed, bool paused) {
-	if (paused) {
-		return Action::NONE;
-	}
+Ending::Action Ending::update(uint32_t buttons, uint32_t pressed, int frames) {
 	const bool fast = ((buttons & PSP_CTRL_CIRCLE) != 0);
-	const int ticks = (fast ? 4 : 1);
+	const int ticks = (frames * (fast ? 4 : 1));
 
 	if (phase_ != Phase::VERDICT) {
 		Action action = Action::NONE;
@@ -452,6 +446,10 @@ Ending::Action Ending::update(uint32_t buttons, uint32_t pressed, bool paused) {
 			}
 			const Step &s = steps[step_at];
 			step_frame++;
+			if (flip_frames) {
+				flip_frame++;
+				cur_quarter = (((flip_frame / flip_frames) & 1) ? flip_to : flip_from);
+			}
 			switch (s.kind) {
 			case StepKind::FADE_IN:
 			case StepKind::FADE_OUT:
@@ -499,7 +497,7 @@ Ending::Action Ending::update(uint32_t buttons, uint32_t pressed, bool paused) {
 				const int len1 = int(std::strlen(caption_line(cap1)));
 				const int len2 = int(std::strlen(caption_line(cap2)));
 				const int total = (len1 + len2);
-				cap_chars = (step_frame / 2);
+				cap_chars = (step_frame / TYPE_FRAMES);
 				if (cap_chars >= total) {
 					cap_chars = total;
 					step_at++;
@@ -521,13 +519,13 @@ Ending::Action Ending::update(uint32_t buttons, uint32_t pressed, bool paused) {
 	}
 
 	verdict_frame += ticks;
-	if (verdict_frame <= 32) {
+	if (verdict_frame <= VERDICT_FADE) {
 		fade_white = false;
-		fade_alpha = (((32 - verdict_frame) * 255) / 32);
+		fade_alpha = (((VERDICT_FADE - verdict_frame) * 255) / VERDICT_FADE);
 	} else {
 		fade_alpha = 0;
 	}
-	if ((verdict_frame >= 180) && (pressed & PSP_CTRL_CIRCLE)) {
+	if ((verdict_frame >= VERDICT_DONE) && (pressed & PSP_CTRL_CIRCLE)) {
 		return Action::DONE;
 	}
 	return Action::NONE;
@@ -572,33 +570,33 @@ void Ending::draw_verdict() const {
 	constexpr int LEFT = 206;
 	constexpr int RIGHT = 448;
 	constexpr int MID = ((LEFT + RIGHT) / 2);
-	if (const int a = shown(10)) {
+	if (const int a = shown(VERDICT_FADE)) {
 		paint::outlined(
 			FONT_LARGE, MID, 14, with_alpha(paint::YELLOW, a),
 			(route_ == Route::JIGOKU) ? "Hell Route Clear" : "Makai Route Clear",
 			Align::CENTER
 		);
 	}
-	if (const int a = shown(24)) {
+	if (const int a = shown(VERDICT_FADE + (1 * VERDICT_LINE))) {
 		paint::outlined(FONT_SMALL, LEFT, 54, with_alpha(paint::DIM, a), "Rank");
 		paint::outlined(
 			FONT_SMALL, RIGHT, 54, with_alpha(hud::rank_color(progress_.rank), a),
 			hud::rank_name(progress_.rank), Align::RIGHT
 		);
 	}
-	if (const int a = shown(36)) {
+	if (const int a = shown(VERDICT_FADE + (2 * VERDICT_LINE))) {
 		paint::outlined(FONT_SMALL, LEFT, 72, with_alpha(paint::DIM, a), "Hi Score");
 		paint::number(
 			FONT_SMALL, RIGHT, 72, with_alpha(paint::WHITE, a), progress_.score_highest
 		);
 	}
-	if (const int a = shown(48)) {
+	if (const int a = shown(VERDICT_FADE + (3 * VERDICT_LINE))) {
 		paint::outlined(FONT_SMALL, LEFT, 90, with_alpha(paint::DIM, a), "Score");
 		paint::number(
 			FONT_SMALL, RIGHT, 90, with_alpha(paint::WHITE, a), progress_.score
 		);
 	}
-	if (const int a = shown(64)) {
+	if (const int a = shown(VERDICT_FADE + (4 * VERDICT_LINE))) {
 		paint::outlined(
 			FONT_SMALL, MID, 112, with_alpha(paint::YELLOW, a),
 			"Continues Used", Align::CENTER
@@ -609,7 +607,7 @@ void Ending::draw_verdict() const {
 	const int *names = ((route_ == Route::MAKAI) ? MAKAI_NAMES : JIGOKU_NAMES);
 	static constexpr const char *RANGES[4] = { " (1-5)", " (6-10)", " (11-15)", " (16-20)" };
 	for (int i = 0; i < 4; i++) {
-		if (const int a = shown(78 + (i * 12))) {
+		if (const int a = shown(VERDICT_FADE + ((5 + i) * VERDICT_LINE))) {
 			char label[48];
 			std::snprintf(label, sizeof(label), "%s%s", text->scene_names[names[i]], RANGES[i]);
 			const int y = (130 + (i * 16));
@@ -620,24 +618,26 @@ void Ending::draw_verdict() const {
 			);
 		}
 	}
-	if (const int a = shown(128)) {
+	if (const int a = shown(VERDICT_FADE + (9 * VERDICT_LINE))) {
 		const char *total_label = ((route_ == Route::MAKAI) ? text->total_makai : text->total_jigoku);
 		paint::outlined(FONT_SMALL, LEFT, 198, with_alpha(paint::DIM, a), total_label);
 		paint::number(
 			FONT_SMALL, RIGHT, 198, with_alpha(paint::YELLOW, a), progress_.continues
 		);
 	}
-	if (const int a = shown(146)) {
+	if (const int a = shown(VERDICT_TITLE)) {
 		paint::outlined(
 			FONT_SMALL, MID, 218, with_alpha(paint::DIM, a),
 			text->thankyou, Align::CENTER
 		);
+	}
+	if (const int a = shown(VERDICT_TITLE + 50)) {
 		paint::outlined(
 			FONT_MEDIUM, MID, 234, with_alpha(paint::YELLOW, a),
 			text->verdict_titles[verdict_group_][verdict_level_], Align::CENTER
 		);
 	}
-	if (verdict_frame >= 180) {
+	if (verdict_frame >= VERDICT_DONE) {
 		static constexpr paint::Hint DONE[] = { { Button::CIRCLE, "High scores" } };
 		paint::hints(LEFT, 252, DONE, 1, Align::LEFT);
 	}

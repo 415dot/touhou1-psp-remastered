@@ -565,7 +565,10 @@ struct YuugenMagan {
 	int x_edge_offset = 0;
 	int shrink_dist = 0;
 	int sub_frame = 0;
-	int yokoshima_color[3] = { 13, 13, 5 }; // background kanji tint (0..15 visual)
+	// Red, green and blue of the big sign in the background. 0 to 15 can be seen.
+	// Quirk: brightening goes past 15 and overflows, like in the original.
+	int8_t sign_color[3] = { 5, 5, 5 };
+	bool sign_reddens = false; // while all eyes open for the pentagram
 	int pent_phase = P_PREPARE_1;
 	int pent_angle = 0;
 	int pent_radius = 64;
@@ -653,7 +656,8 @@ struct Sariel {
 	static constexpr int HP_FORM2 = 6;
 	static constexpr int HIT_POINTS = 10000;
 	static constexpr int ENTRANCE_FRAMES = 140;
-	static constexpr int FORM1_DEFEAT_FRAMES = 160;
+	static constexpr int FORM1_SHAKE_FRAMES = 200;
+	static constexpr int FORM1_DEFEAT_FRAMES = (FORM1_SHAKE_FRAMES + 40);
 	static constexpr int DEFEAT_FRAMES = 180;
 
 	static constexpr int SHIELD_LEFT = 304;
@@ -1084,6 +1088,7 @@ public:
 	void yuugenmagan_line_add(int x1, int y1, int x2, int y2, bool vertical = false);
 	void yuugenmagan_lines_clear();
 	void yuugenmagan_toggle_eyes(uint8_t close_mask, uint8_t open_mask, int counter);
+	void yuugenmagan_recolor_sign(int darker, int brighter, int counter);
 	void yuugenmagan_track_eyes(uint8_t mask);
 	void yuugenmagan_pentagram_corners(int angle_offset);
 	void yuugenmagan_pentagram_draw();

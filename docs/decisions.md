@@ -16,7 +16,7 @@ From there both projects go their own way: a fix in common code has to be copied
 | Not made easier | The orb is as deadly as in the original. There is no slow movement |
 | Menus | Touhou 2 port's style with Touhou 1's art and colours |
 | Resume | The game saves when a stage begins, and the title menu gets a Resume line. Loading uses the save up |
-| XMB | Reimu's cover art and the black brush logo from SteamGridDB on plain white. The first 56 seconds of the title theme play and repeat |
+| XMB | Reimu's cover art and the black brush logo from SteamGridDB on plain white. The first 46 seconds of the title theme play and repeat. The moving icon glides over Reimu and the orb, a small orb bounces over the logo, and red and white paper charms fall. Music and moving icon together stay under 500 KB |
 | Order | Stages 1 to 5 with SinGyoku, then Jigoku (Mima, Kikuri, Konngara), then Makai (YuugenMagan, Elis, Sariel) |
 
 Two details came up while drawing:

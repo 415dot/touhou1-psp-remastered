@@ -59,7 +59,12 @@ void effect(
 void bar();
 
 // One of the game's full-screen pictures, at [scale] times its size.
-void picture(const data_file::Picture &picture, float x, float y, float scale);
+// [palette] replaces the picture's 16 colours. It has to be aligned to 16 bytes, and
+// written back from the data cache.
+void picture(
+	const data_file::Picture &picture, float x, float y, float scale,
+	const uint32_t *palette = nullptr
+);
 
 // One 320x200 quarter (0..3) of a 640x400 ending picture, scaled.
 void picture_quarter(

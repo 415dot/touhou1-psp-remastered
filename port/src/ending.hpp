@@ -16,7 +16,8 @@ public:
 	bool init(Route route);
 	void start(const Progress &progress, uint32_t seed);
 	// Returns an action when music should change or the ending finishes.
-	Action update(uint32_t buttons, uint32_t pressed, bool paused);
+	// [frames] of the original have passed, which can be none.
+	Action update(uint32_t buttons, uint32_t pressed, int frames);
 	void draw(bool paused, int pause_selection) const;
 
 	bool is_verdict() const { return (phase_ == Phase::VERDICT); }
@@ -25,6 +26,7 @@ private:
 	enum class Phase : uint8_t { CUTSCENE, SLIDESHOW, VERDICT };
 	enum class StepKind : uint8_t {
 		PIC,        // arg0 = picture slot, arg1 = quarter (0..3)
+		FLIP,       // arg0 = quarter that takes turns with the last, arg1 = frames for each
 		CLEAR_TEXT,
 		CAPTION,    // arg0 = line1 id, arg1 = line2 id
 		FADE_IN,    // arg0 = frames, arg1 = 1 white / 0 black
@@ -44,6 +46,8 @@ private:
 
 	void push(StepKind kind, int a0 = 0, int a1 = 0);
 	void build_common_opening();
+	void build_good_opening();
+	void build_slideshow(const int (&captions)[4][2]);
 	void build_jigoku(bool good);
 	void build_makai(bool good);
 	void begin_step();
@@ -68,6 +72,10 @@ private:
 
 	int cur_pic = 0;
 	int cur_quarter = 0;
+	int flip_from = 0;
+	int flip_to = 0;
+	int flip_frames = 0; // 0 while nothing takes turns
+	int flip_frame = 0;
 	int cap1 = -1;
 	int cap2 = -1;
 	int cap_chars = 0;

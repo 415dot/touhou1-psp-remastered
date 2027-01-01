@@ -23,6 +23,9 @@ public:
 
 	int frame = 0; // since the scene began
 
+	// Of the big sign behind YuugenMagan: the background's last colour.
+	uint32_t sign_color = 0xFF555555;
+
 	// Call this for a new world, then after every frame of the game.
 	void start(const World &world);
 	void update(const World &world);
@@ -34,6 +37,7 @@ private:
 	void draw_obstacles(const World &world);
 	void draw_particles(const World &world);
 	void draw_boss(const World &world);
+	void blend_sign_color(const World &world);
 	void draw_yuugenmagan(const World &world);
 	void draw_yuugenmagan_hazards(const World &world);
 	void draw_mima(const World &world);
@@ -44,6 +48,7 @@ private:
 	void draw_konngara_head(const World &world);
 	void draw_konngara(const World &world);
 	void draw_konngara_hazards(const World &world);
+	void draw_sariel_parts(const World &world);
 	void draw_sariel(const World &world);
 	void draw_sariel_hazards(const World &world);
 	void draw_pillars(const World &world);
@@ -66,4 +71,5 @@ private:
 	int stage = 0;
 	int boss_hp = 0;
 	bool bomb_active = false;
+	float sign[3] = { 5, 5, 5 }; // red, green and blue, 0 to 15
 };

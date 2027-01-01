@@ -278,14 +278,15 @@ void paint::bar() {
 }
 
 void paint::picture(
-	const data_file::Picture &picture, float x, float y, float scale
+	const data_file::Picture &picture, float x, float y, float scale,
+	const uint32_t *palette
 ) {
 	struct PictureVertex { float u, v; float x, y, z; };
 	constexpr float SOURCE_H = 400;
 	constexpr float HALF_W = 320;
 	sceGuEnable(GU_TEXTURE_2D);
 	sceGuClutMode(GU_PSM_8888, 0, 0xFF, 0);
-	sceGuClutLoad((16 / 8), picture.palette);
+	sceGuClutLoad((16 / 8), (palette ? palette : picture.palette));
 	sceGuTexMode(GU_PSM_T4, 0, 0, GU_TRUE);
 	sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
 	sceGuTexFilter(GU_LINEAR, GU_LINEAR);

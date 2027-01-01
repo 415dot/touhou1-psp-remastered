@@ -33,6 +33,9 @@ constexpr uint8_t BIT_LAT = (BIT_W | BIT_E);
 constexpr uint8_t BIT_SOUTH = (BIT_SW | BIT_SE);
 constexpr uint8_t BIT_ALL = (BIT_LAT | BIT_SOUTH | BIT_N);
 
+// Parts of the colour of the sign in the background.
+enum { RED, GREEN, BLUE, UNCHANGED };
+
 constexpr int EYE_OPEN_FRAMES = 60;
 constexpr int EYE_TOGGLE_FRAMES = 70;
 constexpr int PREP_FRAMES = 100;
@@ -138,6 +141,20 @@ void World::yuugenmagan_line_add(int x1, int y1, int x2, int y2, bool vertical) 
 		if ((std::abs(x2 - player.center_x()) < LINE_HIT_HALF) && (y2 > Player::CENTER_Y)) {
 			hit = true;
 		}
+	}
+}
+
+// Call it in each frame in which eyes open and close.
+void World::yuugenmagan_recolor_sign(int darker, int brighter, int counter) {
+	int8_t *color = yuugenmagan.sign_color;
+	if ((counter % 10) == 0) {
+		return;
+	}
+	if ((darker != UNCHANGED) && (color[darker] > 0)) {
+		color[darker]--;
+	}
+	if (brighter != UNCHANGED) {
+		color[brighter] = int8_t(uint8_t(color[brighter]) + 1);
 	}
 }
 
@@ -341,6 +358,10 @@ void World::yuugenmagan_update() {
 	y.frame++;
 	switch (y.phase) {
 	case 0: {
+		if ((y.frame % 40) == 0) {
+			y.sign_color[RED]++;
+			y.sign_color[GREEN]++;
+		}
 		if ((y.frame >= 100) && (y.frame <= 160)) {
 			open_anim(YuugenMagan::WEST, 100);
 			open_anim(YuugenMagan::EAST, 100);
@@ -421,6 +442,7 @@ void World::yuugenmagan_update() {
 	}
 	case 2:
 		yuugenmagan_toggle_eyes(BIT_LAT, BIT_SOUTH, y.frame);
+		yuugenmagan_recolor_sign(RED, BLUE, y.frame);
 		if (y.frame >= EYE_TOGGLE_FRAMES) next_phase(3);
 		break;
 	case 3:
@@ -430,6 +452,7 @@ void World::yuugenmagan_update() {
 		break;
 	case 4:
 		yuugenmagan_toggle_eyes(BIT_SOUTH, BIT_LAT, y.frame);
+		yuugenmagan_recolor_sign(GREEN, RED, y.frame);
 		if (y.frame >= EYE_TOGGLE_FRAMES) {
 			next_phase(5);
 			y.interval = rank_pick(progress.rank, 12, 8, 4, 2);
@@ -477,6 +500,7 @@ void World::yuugenmagan_update() {
 	}
 	case 6:
 		yuugenmagan_toggle_eyes(BIT_LAT, BIT_SOUTH, y.frame);
+		yuugenmagan_recolor_sign(RED, UNCHANGED, y.frame);
 		if (y.frame >= EYE_TOGGLE_FRAMES) next_phase(7);
 		break;
 	case 7:
@@ -486,6 +510,7 @@ void World::yuugenmagan_update() {
 		break;
 	case 8:
 		yuugenmagan_toggle_eyes(BIT_SOUTH, BIT_N, y.frame);
+		yuugenmagan_recolor_sign(BLUE, GREEN, y.frame);
 		if (y.frame >= EYE_TOGGLE_FRAMES) next_phase(9);
 		break;
 	case 9: {
@@ -537,6 +562,7 @@ void World::yuugenmagan_update() {
 		}
 		yuugenmagan_check_hits();
 		if ((boss.hp <= 2) || (y.subphase == 6)) {
+			y.sign_reddens = true;
 			y.pent_phase = YuugenMagan::P_PREPARE_1;
 			next_phase(10);
 		}
@@ -544,6 +570,9 @@ void World::yuugenmagan_update() {
 	}
 	case 10:
 		yuugenmagan_toggle_eyes(0, BIT_ALL, y.frame);
+		if (y.sign_reddens) {
+			yuugenmagan_recolor_sign(GREEN, RED, y.frame);
+		}
 		if (y.frame >= EYE_TOGGLE_FRAMES) {
 			next_phase(11);
 			y.shrink_dist = 0;
@@ -604,6 +633,7 @@ void World::yuugenmagan_update() {
 		constexpr int STEPS = (EYE_TOGGLE_FRAMES / 4);
 		constexpr int Y_STEP = (DIST_Y / STEPS);
 		yuugenmagan_toggle_eyes((BIT_E | BIT_SW | BIT_SE | BIT_N), BIT_W, y.frame);
+		yuugenmagan_recolor_sign(GREEN, RED, y.frame);
 		if ((y.frame % 4) == 0) {
 			y.pent_cy -= Y_STEP;
 		}
@@ -674,6 +704,7 @@ void World::yuugenmagan_update() {
 				y.pent_angle = uint8_t(y.pent_angle + ((y.frame / 64) + 2));
 			}
 			if (y.pent_cy >= (PLAYFIELD_BOTTOM + 20)) {
+				y.sign_reddens = false;
 				y.pent_phase = ((y.pent_phase == YuugenMagan::P_SLAM_1) ? YuugenMagan::P_PREPARE_2 : YuugenMagan::P_PREPARE_1);
 				next_phase(10);
 			}

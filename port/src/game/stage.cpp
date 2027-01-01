@@ -196,7 +196,12 @@ void World::play_frame(uint8_t keys) {
 	player_update();
 	items_update();
 	orb.force_frame++;
-	if ((progress.frame & 3) == 0) {
+	// The original stops everything else while Sariel changes her form.
+	const bool transforming = (
+		is_boss_stage() && (scene_id() == 5) &&
+		(sariel.phase == Sariel::PHASE_FORM1_DEFEATED)
+	);
+	if (((progress.frame & 3) == 0) && !transforming) {
 		timer_tick();
 	}
 	if (is_boss_stage()) {

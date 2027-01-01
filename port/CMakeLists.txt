@@ -38,11 +38,13 @@ file(GLOB ASSET_FILES CONFIGURE_DEPENDS ${ASSETS}/*.bin)
 target_compile_definitions(th01_psp PRIVATE ASSETS_DIR="${ASSETS}")
 
 # The icon, background and music are ZUN's and Amusement Makers' work, so they are
-# not part of the repository. See tools/art/make_art.py and make_music.py.
+# not part of the repository. See make_art.py, make_music.py and
+# make_icon_video.py in tools/art.
 set(ART ${CMAKE_SOURCE_DIR}/art)
 set(ICON NULL)
 set(BACKGROUND NULL)
 set(MUSIC NULL)
+set(MOVING_ICON NULL)
 if(EXISTS ${ART}/ICON0.PNG AND EXISTS ${ART}/PIC1.PNG)
 	set(ICON ${ART}/ICON0.PNG)
 	set(BACKGROUND ${ART}/PIC1.PNG)
@@ -50,15 +52,19 @@ endif()
 if(EXISTS ${ART}/SND0.AT3)
 	set(MUSIC ${ART}/SND0.AT3)
 endif()
+if(EXISTS ${ART}/ICON1.PMF)
+	set(MOVING_ICON ${ART}/ICON1.PMF)
+endif()
 set_source_files_properties(src/assets.cpp PROPERTIES OBJECT_DEPENDS "${ASSET_FILES}")
 
 # Packs the program again when only the art changed.
-file(GLOB ART_FILES CONFIGURE_DEPENDS ${ART}/*.PNG ${ART}/*.AT3)
+file(GLOB ART_FILES CONFIGURE_DEPENDS ${ART}/*.PNG ${ART}/*.AT3 ${ART}/*.PMF)
 set_property(TARGET th01_psp APPEND PROPERTY LINK_DEPENDS "${ART_FILES}")
 
 create_pbp_file(
 	TARGET th01_psp
 	ICON_PATH ${ICON}
+	ANIM_PATH ${MOVING_ICON}
 	BACKGROUND_PATH ${BACKGROUND}
 	PREVIEW_PATH NULL
 	MUSIC_PATH ${MUSIC}

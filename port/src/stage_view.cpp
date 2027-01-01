@@ -28,10 +28,11 @@ constexpr int VERTEX_FORMAT = (
 // black: it is mixed with its neighbours when a sprite is scaled, and colours are
 // added to what is below in proportion to how solid they are.
 struct __attribute__((aligned(64))) HardwarePalette {
-	unsigned int colors[16];
+	uint32_t colors[16];
 };
 HardwarePalette sprite_palette;
 HardwarePalette solid_palette; // for silhouettes
+HardwarePalette background_palette;
 
 // Where things are on the screen, and how far they are from their next place.
 struct Place {
@@ -210,12 +211,19 @@ bool StageView::set_picture(const char *name) {
 	background = found;
 	for (int i = 0; i < 16; i++) {
 		const bool seen = (i != TRANSPARENT);
+		background_palette.colors[i] = found->palette[i];
 		sprite_palette.colors[i] = (seen ? found->palette[i] : 0);
 		solid_palette.colors[i] = (seen ? 0xFFFFFFFF : 0);
 	}
 	sceKernelDcacheWritebackRange(&sprite_palette, sizeof(sprite_palette));
 	sceKernelDcacheWritebackRange(&solid_palette, sizeof(solid_palette));
+	sceKernelDcacheWritebackRange(&background_palette, sizeof(background_palette));
 	return true;
+}
+
+void StageView::set_last_color(uint32_t color) {
+	background_palette.colors[TRANSPARENT] = color;
+	sceKernelDcacheWritebackRange(&background_palette, sizeof(background_palette));
 }
 
 void StageView::draw(
@@ -231,7 +239,8 @@ void StageView::draw(
 	const float scale = (layout::SCALE + ((2 * margin) / PLAYFIELD_W));
 	paint::picture(
 		*background, (shake_x - margin),
-		(layout::BAR_H + shake_y - margin - (PLAYFIELD_TOP * scale)), scale
+		(layout::BAR_H + shake_y - margin - (PLAYFIELD_TOP * scale)), scale,
+		background_palette.colors
 	);
 
 	sceGuEnable(GU_TEXTURE_2D);

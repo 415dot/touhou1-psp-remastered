@@ -1076,6 +1076,8 @@ static void test_yuugenmagan() {
 	world->orb.top = world->orb.top_before = 300;
 	run(*world, 340);
 	check(world->yuugenmagan.phase == 1, "phase 0 advances to phase 1");
+	const int8_t *sign = world->yuugenmagan.sign_color;
+	check((sign[0] == 13) && (sign[1] == 13) && (sign[2] == 5), "the sign turns yellow");
 
 	// Exercise toggle without skipping frame 20/40/60.
 	world->yuugenmagan.phase = 2;
@@ -1084,6 +1086,22 @@ static void test_yuugenmagan() {
 	check(world->yuugenmagan.eyes[YuugenMagan::SOUTHWEST].hitbox_active, "toggle activates eye at frame 20");
 	run(*world, 50);
 	check(world->yuugenmagan.phase == 3, "phase 2 advances to phase 3");
+	check((sign[0] == 0) && (sign[1] == 13) && (sign[2] == 68), "the sign turns cyan");
+	// The same for the other changes, as the original's code has them.
+	static constexpr struct { int phase, r, g, b; } SIGNS[] = {
+		{ 4, 63, 0, 68 }, { 6, 0, 0, 68 }, { 8, 0, 63, 5 }, { 10, 63, 0, 5 },
+		{ 12, 126, 0, 5 }, { 12, -67, 0, 5 },
+	};
+	world->yuugenmagan.sign_reddens = true;
+	for (const auto &s : SIGNS) {
+		world->yuugenmagan.phase = s.phase;
+		world->yuugenmagan.frame = 0;
+		run(*world, 70);
+		check(
+			(sign[0] == s.r) && (sign[1] == s.g) && (sign[2] == s.b),
+			"the sign's colour follows the original"
+		);
+	}
 
 	// Defeat in phase 13 clears missiles and gives Stage 10 bonus (100000).
 	world->yuugenmagan.phase = 13;
@@ -1273,7 +1291,9 @@ static void test_sariel() {
 		"sariel form 1 defeat enters transition"
 	);
 	check(world->sariel.bg_picture == 4, "form 1 defeat switches to A5");
+	const int timer_before = world->timer;
 	run(*world, Sariel::FORM1_DEFEAT_FRAMES);
+	check((timer_before - world->timer) <= 2, "the time stops while sariel changes");
 	check(
 		(world->sariel.phase == Sariel::PHASE_FORM2) &&
 		(world->sariel.bg_picture == 5) &&

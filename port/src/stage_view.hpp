@@ -16,6 +16,10 @@ public:
 	// Switches only the background picture and palette within the loaded scene group.
 	bool set_picture(const char *name);
 
+	// Changes the background's last colour, which no sprite uses, until the next
+	// set_scene() or set_picture().
+	void set_last_color(uint32_t color);
+
 	// Drops pointers to the current scene's background and sprite sheets before
 	// another group is loaded into the shared buffer.
 	void clear_scene();

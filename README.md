@@ -119,9 +119,9 @@ python3 -m th01convert "Touhou 1.hdi" /path/to/memory-stick/PSP/GAME/TH01PSP
 
 | Device | Status |
 | --- | --- |
-| PSP-2000 | Version 1.0 (Build 12) was played on the real console by 415. and works fine |
+| PSP-2000 | Version 1.1 (Build 13) was tried on the real console by 415. |
 | PSP-1000 | **Not tested yet.** It has half the memory, and the port needs most of it |
-| PPSSPP | Build 12 starts and draws correctly. The rules pass automatic runs of both routes on a PC |
+| PPSSPP | Build 13 starts and draws correctly. The rules pass automatic runs of both routes on a PC |
 
 **Found a problem, or does it run slowly on your PSP?** Please
 [open an issue](https://github.com/Aischii/touhou1-psp-remastered/issues/new). Say which PSP model and firmware you have, and
