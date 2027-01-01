@@ -9,7 +9,7 @@
 | [research/psp-native-porting.md](research/psp-native-porting.md) | How native PSP ports get made: toolchain, hardware limits, existing ports, pitfalls |
 | [research/psp-developer-skill.md](research/psp-developer-skill.md) | Lessons taken from the psp-developer skill, and its licence limits |
 
-The research was written for the [Touhou 2 port](https://github.com/Aischii/touhou2-psp-remastered) and is kept as it was.
+The research was written for the [Touhou 2 port](https://github.com/415dot/touhou2-psp-remastered) and is kept as it was.
 
 ## Facts found in the original
 

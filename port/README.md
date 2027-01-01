@@ -60,7 +60,7 @@ saved as `TH01.SAV` in the same folder.
 | PSP-1000 | Not tested yet. It has half the memory, and the data needs up to 16.8 MB of it |
 | PPSSPP | Every build |
 
-If something is wrong or too slow, please [open an issue](https://github.com/Aischii/touhou1-psp-remastered/issues/new). Name the PSP model, the stage, and the speed numbers.
+If something is wrong or too slow, please [open an issue](https://github.com/415dot/touhou1-psp-remastered/issues/new). Name the PSP model, the stage, and the speed numbers.
 
 ## Run in PPSSPP
 

@@ -1,6 +1,6 @@
 # Design decisions
 
-The code started as a copy of the [Touhou 2 port](https://github.com/Aischii/touhou2-psp-remastered), Build 19.
+The code started as a copy of the [Touhou 2 port](https://github.com/415dot/touhou2-psp-remastered), Build 19.
 From there both projects go their own way: a fix in common code has to be copied by hand.
 
 | Topic | Decision |

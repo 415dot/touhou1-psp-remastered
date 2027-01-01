@@ -8,7 +8,7 @@ An unofficial fan port of **Touhou 1: The Highly Responsive to Prayers** (PC-98,
 
 ![Platform](https://img.shields.io/badge/platform-PSP%20%7C%20PPSSPP-b01c28)
 ![Engine](https://img.shields.io/badge/engine-C%2B%2B17%20%2F%20libgu-00599C)
-[![Release](https://img.shields.io/github/v/release/Aischii/touhou1-psp-remastered?color=blue)](https://github.com/Aischii/touhou1-psp-remastered/releases/latest)
+[![Release](https://img.shields.io/github/v/release/415dot/touhou1-psp-remastered?color=blue)](https://github.com/415dot/touhou1-psp-remastered/releases/latest)
 ![Game files](https://img.shields.io/badge/game%20files-not%20included-green)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -20,7 +20,7 @@ An unofficial fan port of **Touhou 1: The Highly Responsive to Prayers** (PC-98,
 >
 > This project is not made or endorsed by Team Shanghai Alice.
 
-Looking for the second game? See [Touhou 2 PSP Remastered](https://github.com/Aischii/touhou2-psp-remastered).
+Looking for the second game? See [Touhou 2 PSP Remastered](https://github.com/415dot/touhou2-psp-remastered).
 
 ---
 
@@ -78,7 +78,7 @@ Patterns and scoring stay as they were.
 
 You need a PSP with custom firmware, or [PPSSPP](https://www.ppsspp.org), and about 100 MB of space.
 
-1. Download `Touhou1-PSP-Remastered.zip` from the **[latest release](https://github.com/Aischii/touhou1-psp-remastered/releases/latest)** and unpack it.
+1. Download `Touhou1-PSP-Remastered.zip` from the **[latest release](https://github.com/415dot/touhou1-psp-remastered/releases/latest)** and unpack it.
 2. Connect the PSP over USB and start **`Touhou1Setup.exe`**.
 3. Choose your copy of the game, press **Detect PSP**, then **Convert & Prepare**. This takes a few minutes.
 4. Eject the memory stick and start the game from the PSP's Game menu.
@@ -91,7 +91,7 @@ You need a PSP with custom firmware, or [PPSSPP](https://www.ppsspp.org), and ab
 - **Update PSP** installs the newest version. Scores and settings stay.
 - **Check Updates** finds a newer setup program, downloads it and starts it.
 - Windows may warn about an unknown publisher, because the program is not signed.
-  [GitHub builds it](https://github.com/Aischii/touhou1-psp-remastered/actions) from the source here.
+  [GitHub builds it](https://github.com/415dot/touhou1-psp-remastered/actions) from the source here.
 - For PPSSPP, choose a normal folder in step 3 and open the `EBOOT.PBP` in it.
 
 ### Without Windows, or without the window
@@ -124,7 +124,7 @@ python3 -m th01convert "Touhou 1.hdi" /path/to/memory-stick/PSP/GAME/TH01PSP
 | PPSSPP | Build 13 starts and draws correctly. The rules pass automatic runs of both routes on a PC |
 
 **Found a problem, or does it run slowly on your PSP?** Please
-[open an issue](https://github.com/Aischii/touhou1-psp-remastered/issues/new). Say which PSP model and firmware you have, and
+[open an issue](https://github.com/415dot/touhou1-psp-remastered/issues/new). Say which PSP model and firmware you have, and
 the stage where it happens. Reports from a PSP-1000 are very welcome.
 
 The rules were checked against ReC98, but the port has not been played side by side with the original, so small differences are possible.
